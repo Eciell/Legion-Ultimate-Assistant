@@ -10,11 +10,11 @@
     //   core/utils-art.js    -> Utils.getItemArtSvg / getItemArtHtml / getItemName / getItemIcon + декор UI
     //   core/utils.js        -> Utils.copyText / insertToQuestChat / updateOnlinePlayers
     //                           + normalizePos / loadSavedPos / savePos / clampPosition
-    //   core/styles.js -> STYLES
+    //   core/styles/*  -> STYLES (base.js объявляет массив, index.js склеивает)
     //   core/hooks.js  -> перехватчики LGCity / LGAuction / LGQuest
     //   core/live-link.js -> LiveLinkBridge (единый хук LGLiveLink.open)
     //   core/ui-templates.js -> UITemplates (HTML: FAB-меню, модалки, HUD)
-    //   core/ui.js     -> UI
+    //   core/ui/*      -> UI: core.js + settings.js + hud.js + live.js
     //   modules/*      -> BuildSim, HeroPlanner, Auction, Players,
     //                     PocketCity, CombatAssistant, Party, AddonPresence,
     //                     Arena, GuildSummary

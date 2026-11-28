@@ -43,7 +43,23 @@ const CORE_ORDER = [
     'core/utils-api.js',
     'core/utils-art.js',
     'core/utils.js',
-    'core/styles.js',
+    // v11.7.2.1: стили разбиты по логическим частям. base.js объявляет
+    // STYLES_PARTS, index.js собирает единую строку STYLES. Порядок частей
+    // = исходный порядок каскада, поэтому менять его нельзя.
+    'core/styles/base.js',
+    'core/styles/planner.js',
+    'core/styles/auction.js',
+    'core/styles/fab.js',
+    'core/styles/hud.js',
+    'core/styles/party.js',
+    'core/styles/planner-scroll.js',
+    'core/styles/auction-ui.js',
+    'core/styles/combat.js',
+    'core/styles/pocket-city.js',
+    'core/styles/planner-arena.js',
+    'core/styles/guild.js',
+    'core/styles/skillmap.js',
+    'core/styles/index.js',
     'core/hooks.js',
     // v11.7.2.1: единый идемпотентный мост к LGLiveLink (событие `me`).
     // Идёт перед ui.js: UI и Пати подписываются через LiveLinkBridge.
@@ -51,17 +67,31 @@ const CORE_ORDER = [
     // HTML-шаблоны (FAB-меню, модалки, HUD) вынесены из ui.js и main.js.
     // Идут строго перед ui.js: методы UI зовут UITemplates.
     'core/ui-templates.js',
-    'core/ui.js'
+    // v11.7.2.1: UI разбит на базовый объект + части через Object.assign.
+    // Порядок частей не критичен для методов (вызовы идут из boot), но
+    // live.js должен быть после hud.js: он дополняет поля HUD-подписки.
+    'core/ui/core.js',
+    'core/ui/settings.js',
+    'core/ui/hud.js',
+    'core/ui/live.js'
 ];
 
 /**
  * Игровые модули. Подключаются после ядра, поэтому G/Utils/DOM_IDS/UI
  * уже объявлены.
+ *
+ * v11.7.2.1: крупные модули (Auction, Party) разбиты на части. Базовый
+ * файл объявляет объект, следующие дополняют его через Object.assign.
+ * Порядок частей сохраняет прежнюю сборку: все методы доступны к boot().
  */
-const MODULES = [
+const SHARED_MODULES = [
     'modules/build-sim.js',
     'modules/hero-planner.js',
-    'modules/auction.js',
+    // Auction: состояние/сеть → тултипы → расчёты → модалка сканера.
+    'modules/auction/market.js',
+    'modules/auction/tips.js',
+    'modules/auction/eval.js',
+    'modules/auction/ui.js',
     'modules/players.js',
     // Логика «Карманного города» вынесена из ui.js в отдельный модуль.
     'modules/pocket-city.js',
@@ -69,8 +99,11 @@ const MODULES = [
     // main.js вызывает init() в boot().
     'modules/combat-assistant.js',
     // «Пати» — клиент собственного сервера через GM_xmlhttpRequest.
-    // main.js вызывает Party.init() последним.
-    'modules/party.js',
+    // net → hud → feed → modal: базовый объект и все поверхности.
+    'modules/party/net.js',
+    'modules/party/hud.js',
+    'modules/party/feed.js',
+    'modules/party/modal.js',
     // Подсветка ников пользователей аддона в нативном чате. Ходит в
     // /heartbeat + /users через Party._request(auth:false) и рисует
     // подсветку атрибутным CSS. Идёт после party.js, потому что использует
@@ -119,7 +152,7 @@ function assemble() {
     }
 
     // 4. Игровые модули. readSource() падает, если файла нет.
-    for (const relPath of MODULES) {
+    for (const relPath of SHARED_MODULES) {
         chunks.push(banner(relPath), readSource(relPath), '');
     }
 

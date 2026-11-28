@@ -2,12 +2,12 @@
     // 2.0. HTML-ШАБЛОНЫ UI (core/ui-templates.js)
     //
     // Единственное место, где живёт разметка FAB-меню, модалок и HUD.
-    // Вызывающий код (main.js, core/ui.js, modules/pocket-city.js) получает
+    // Вызывающий код (main.js, core/ui/*, modules/pocket-city.js) получает
     // готовую строку для innerHTML / UI.showModal().
     // Логика (обработчики, запросы, состояние) остаётся на месте: шаблоны —
     // чистые функции от переданных данных, побочных эффектов нет.
     //
-    // Подключается между core/hooks.js и core/ui.js (см. CORE_ORDER):
+    // Подключается между core/live-link.js и core/ui/* (см. CORE_ORDER):
     // UITemplates нужен UI.openSettings()/UI.togglePlayerHud() по вызову,
     // поэтому TDZ-порядок должен держать его строго перед ui.js.
     // ============================================================

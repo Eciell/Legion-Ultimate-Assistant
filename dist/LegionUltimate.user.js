@@ -97,7 +97,7 @@
      * ------------------------------------------------------------
      * 0.9. НАСТРОЙКИ АДДОНА (v11.7.0)
      *
-     * Реестр переключателей модалки «⚙️ Настройки аддона» (core/ui.js):
+     * Реестр переключателей модалки «⚙️ Настройки аддона» (core/ui/settings.js):
      * ключ localStorage + значение по умолчанию. Глобального состояния нет,
      * значение читается по месту через Settings.get(), поэтому тумблер
      * начинает работать сразу после клика — без перезагрузки страницы.
@@ -1375,11 +1375,12 @@ Object.assign(Utils, UtilsApi);
     };
     Object.assign(Utils, UtilsCommon);
 
-    // ===== src/core/styles.js =====
+    // ===== src/core/styles/base.js =====
     // ============================================================
-    // 3. СТИЛИ
+    // STYLES — часть base.js (v11.7.2.1)
     // ============================================================
-    const STYLES = `
+    const STYLES_PARTS = [];
+    STYLES_PARTS.push(`
         /* Глобальные переменные игры (нативные цвета дерева навыков, v11.6.1). */
         :root {
             --tb-slate: #25302c; --tb-slate2: #313f39; --tb-slate3: #19211e;
@@ -1538,19 +1539,13 @@ Object.assign(Utils, UtilsApi);
         .modal-tab.active { background: #caa55c; color: #1d1620; border-color: #caa55c; }
         .tab-content { display: none; flex: 1; overflow: hidden; position: relative; }
         .tab-content.active { display: flex; gap: 20px; }
-        /* ============================================================
-           ДЕРЕВО НАВЫКОВ В СТИЛЕ НАТИВНОГО ЭКРАНА ИГРЫ (v11.6.1)
-           Источник: reference/LegionFrontSRC/site/skills.css (.skx-*).
-           v11.6.2a.5: TH=135, TOP=40, BOT=50 -> BH=630 (узлы 48px).
-           ============================================================ */
-        /* v11.6.1d: внутренний скролл убран — дерево (панель 38 + отступы +
-           шапки веток 28 + поле 630) прокручивается вместе с модалкой
-           (v11.6.3a: max-height: calc(100vh - 40px), height: auto).
-           overflow: visible, чтобы не обрезались свечения узлов. */
-        .sim-tree-wrap { flex: 1; min-width: 0; background: #16121a !important; border: 1px solid #3d2f44; border-radius: 8px; box-shadow: inset 0 0 20px rgba(0,0,0,0.6); position: relative; overflow: visible; display: flex; flex-direction: column; }
-        /* v11.6.3b: min-width 800px (было 950) — дерево больше не сжимает
-           сайдбар классов на средних экранах; три ветки всё ещё не «в кашу». */
-        .sim-tree-inner { min-width: 800px; padding: 12px; display: flex; flex-direction: column; height: auto; flex-shrink: 0; background: transparent !important; position: relative; }
+`);
+
+    // ===== src/core/styles/planner.js =====
+    // ============================================================
+    // STYLES — часть planner.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`
         /* Верхняя панель: ровно одна строка 38px (очки / билды / обмен). */
         .sim-top-bar { display: flex; align-items: center; gap: 8px; height: 38px; min-height: 38px; margin-bottom: 10px; padding: 0 8px; background: #1e1724; border: 1px solid #3d2f44; border-radius: 8px; position: relative; z-index: 10; }
         .sim-free-pts { font-size: 12px; color: var(--tb-chalk2, #c9d2c3); white-space: nowrap; }
@@ -1577,90 +1572,7 @@ Object.assign(Utils, UtilsApi);
         .sim-top-bar .sim-save-ok { height: 28px; background: #caa55c; color: #1d1620; border: 1px solid #caa55c; }
         .sim-reset-btn { background: rgba(255, 90, 122, 0.1); color: #ff5a7a; border: 1px solid #ff5a7a; margin-left: auto; }
         .sim-reset-btn:hover { background: rgba(255, 90, 122, 0.22); }
-        /* Ветки: три колонки как в нативном дереве, цвет ветки — --br1..--br3. */
-        .sim-branches { position: relative; display: grid; grid-template-columns: repeat(var(--nb, 3), minmax(0, 1fr)); width: 100%; }
-        .sim-branch { position: relative; min-width: 0; }
-        .sim-branch + .sim-branch { border-left: 2px dashed rgba(244, 241, 228, 0.14); }
-        .sim-branch:nth-child(1) { --bc: var(--br1, #84d4ff); }
-        .sim-branch:nth-child(2) { --bc: var(--br2, #ffa982); }
-        .sim-branch:nth-child(3) { --bc: var(--br3, #d6b4ff); }
-        .sim-branch:nth-child(n+4) { --bc: var(--br1, #84d4ff); }
-        .sim-branch-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; height: 28px; margin: 0 12px; padding-bottom: 4px; border-bottom: 3px solid var(--bc, var(--tb-chalk)); color: var(--bc, var(--tb-chalk)); font-size: 13px; font-weight: 700; position: relative; z-index: 3; }
-        .sim-branch-header .sim-svg { width: 18px; height: 18px; color: var(--bc, var(--tb-gold)); }
-        .sim-branch-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .sim-branch-pts { min-width: 24px; height: 24px; padding: 0 5px; display: grid; place-items: center; border-radius: 12px; background: var(--bc, var(--tb-slate3)); color: var(--tb-ink); border: 2px solid var(--tb-ink); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
-        /* Поле узлов: высота задаётся инлайном из BH (630px при TH=135).
-           Значение ниже — только fallback до первого рендера. */
-        .sim-in { position: relative; height: 630px; }
-        .sim-lines { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
-        .sim-lines path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; }
-        .sim-lines .tk-bg { stroke: var(--tb-slate3, #19211e); stroke-width: 14px; }
-        .sim-lines .tk-on { stroke: var(--bc, var(--tb-gold)); stroke-width: 6px; }
-        .sim-lines .tk-off { stroke: var(--tb-chalk, #f4f1e4); stroke-opacity: 0.4; stroke-width: 3px; stroke-dasharray: 2 8; }
-        .sim-lines .tw { stroke: var(--tb-chalk, #f4f1e4); stroke-opacity: 0.25; stroke-width: 2.5px; stroke-dasharray: 4 6; }
-        .sim-lines .tw.op { stroke: var(--bc, var(--tb-chalk)); stroke-opacity: 0.55; stroke-dasharray: none; }
-        .sim-lines .tw.on { stroke: var(--bc, var(--tb-gold)); stroke-opacity: 1; stroke-width: 4px; stroke-dasharray: none; }
-        .sim-lines .pre { stroke: var(--tb-chalk, #f4f1e4); stroke-opacity: 0.3; stroke-width: 2px; stroke-dasharray: 3 6; }
-        .sim-lines .pre.op { stroke: var(--bc, var(--tb-chalk)); stroke-opacity: 0.75; }
-        .sim-lines .pre.on { stroke: var(--bc, var(--tb-gold)); stroke-opacity: 1; stroke-width: 3px; stroke-dasharray: none; }
-        /* Гейты ярусов (патч 11.6.2a): плашка с замком на стволе между ярусами.
-           Повторяет .skg нативного дерева (reference/LegionFrontSRC/site/skills.css):
-           тёмный фон, пунктирная рамка, боковые «усики» на ствол.
-           z-index ниже узлов (2) — плашка не перекрывает иконки навыков. */
-        .sim-gate { position: absolute; left: 50%; z-index: 1; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; background: #19211e; color: var(--tb-chalk, #f4f1e4); border: 2px dashed var(--tb-chalk2, #c9d2c3); font-size: 11px; font-weight: 800; line-height: 1; white-space: nowrap; cursor: help; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); }
-        .sim-gate span { font-variant-numeric: tabular-nums; }
-        .sim-gate::before, .sim-gate::after { content: ''; position: absolute; top: 50%; width: 14px; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--tb-chalk2, #c9d2c3); }
-        .sim-gate::before { right: 100%; }
-        .sim-gate::after { left: 100%; }
-        /* SVG-иконки: обводка currentColor, solid-вариант с полупрозрачной заливкой. */
-        .sim-svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-        .sim-svg.so { fill: currentColor; fill-opacity: 0.18; }
-        /* Узел: круг как .skx-i в нативном дереве.
-           v11.6.2a.5: ширина 130px (было 110) — подписи навыков не режутся.
-           Кружок 48px (+3px бордюр = 54).
-           transform -24px держит центр кружка на линии яруса (y): -24 + 54/2 ≈ y+3,
-           как было при кружке 42px и сдвиге -21px. */
-        .sim-node { position: absolute; z-index: 2; transform: translate(-50%, -24px); display: grid; justify-items: center; width: 130px !important; cursor: pointer; }
-        .sim-node-icon { position: relative; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--tb-slate2, #313f39); border: 3px solid var(--tb-chalk2, #c9d2c3); color: var(--tb-chalk, #f4f1e4); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); transition: translate 0.12s, box-shadow 0.12s; }
-        .sim-node-icon .sim-svg { width: 26px; height: 26px; }
-        .sim-node:hover { z-index: 4; }
-        .sim-node:hover .sim-node-icon { translate: 0 -2px; }
-        .sim-node .sim-node-icon { border-color: color-mix(in srgb, var(--bc, var(--tb-chalk2)) 60%, var(--tb-slate2)); }
-        .sim-node.locked .sim-node-icon { background: var(--tb-slate3, #19211e); border-style: dashed; border-color: color-mix(in srgb, var(--tb-chalk) 35%, transparent); color: color-mix(in srgb, var(--tb-chalk) 45%, transparent); }
-        .sim-node.available .sim-node-icon { background: color-mix(in srgb, var(--bc, var(--tb-gold)) 26%, var(--tb-slate2)); border: 3px solid var(--bc, var(--tb-gold)); color: var(--tb-chalk, #f4f1e4); box-shadow: 0 0 0 3px var(--tb-slate), 0 0 0 5px color-mix(in srgb, var(--bc, var(--tb-gold)) 45%, transparent); }
-        .sim-node.available .sim-node-icon::after { content: ''; position: absolute; inset: -8px; border-radius: inherit; border: 3px solid var(--bc, var(--tb-gold)); opacity: 0; animation: simNodePulse 2s ease-out infinite; pointer-events: none; }
         @keyframes simNodePulse { 0% { transform: scale(0.88); opacity: 0.9; } 70%, 100% { transform: scale(1.22); opacity: 0; } }
-        .sim-node.has .sim-node-icon { background: var(--bc, var(--tb-gold)); border: 3px solid var(--tb-ink); color: var(--tb-ink); box-shadow: 0 0 0 3px var(--tb-slate), 0 0 0 5px var(--bc, var(--tb-gold)); }
-        .sim-node.has .sim-node-icon .sim-svg.so { fill-opacity: 0.4; }
-        .sim-node.maxed .sim-node-icon { box-shadow: 0 0 0 3px var(--tb-slate), 0 0 0 5px var(--tb-gold); }
-        /* Узел, чей тултип сейчас открыт (outline — чтобы не спорить с box-shadow
-           состояний has/maxed/available). */
-        .sim-node.sim-node-active .sim-node-icon { outline: 2px solid #caa55c; outline-offset: 3px; }
-        .sim-node-ranks { display: flex; gap: 3px; margin-top: 2px; padding: 1px 4px; border-radius: 7px; background: var(--tb-slate, #25302c); }
-        .sim-node-ranks i { width: 6px; height: 6px; border-radius: 50%; background: var(--tb-slate3, #19211e); border: 1.5px solid color-mix(in srgb, var(--tb-chalk) 45%, transparent); }
-        .sim-node-ranks i.filled { background: var(--bc, var(--tb-gold)); border-color: var(--bc, var(--tb-gold)); }
-        /* v11.6.2a.5: подпись шире (130px), длинные слова переносятся
-           (word-wrap: break-word) и текст больше не обрезается по высоте —
-           -webkit-line-clamp убран, слово переносится, а не режется. */
-        .sim-node-name { max-width: 130px !important; margin-top: 2px; padding: 0 3px; font-size: 12px !important; line-height: 1.2 !important; font-weight: 700; text-align: center; color: var(--tb-chalk, #f4f1e4); background: var(--tb-slate, #25302c); border-radius: 4px; display: block; overflow: visible; hyphens: auto; word-wrap: break-word !important; overflow-wrap: anywhere; }
-        .sim-node.locked .sim-node-name { color: var(--tb-chalk2, #c9d2c3); opacity: 0.8; }
-        /* Тултип узла навыка (v11.6.1d).
-           Один элемент на модалку, position: absolute: containing block —
-           padding-box .custom-modal (она position: fixed), поэтому overflow
-           дерева его не режет, а координаты не зависят от transform модалки.
-           Видимость переключает класс .on (BuildSim.showNodeTooltip/hideTooltip). */
-        .sim-tooltip { position: absolute; top: 0; left: 0; z-index: 10001; display: none; box-sizing: border-box; width: 290px; max-width: calc(100vw - 16px); padding: 12px 14px; background: rgba(22, 16, 12, 0.98); color: #f4f1e4; border: 2px solid #caa55c; border-radius: 10px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.7); font: 13px/1.35 'Nunito', system-ui, sans-serif; text-align: left; }
-        .sim-tooltip.on { display: block; }
-        .sim-tooltip h4 { margin: 0 22px 6px 0; padding: 0; border: none; font-size: 15px; line-height: 1.25; color: #ffcf6a; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-        .sim-tooltip h4 span { flex: none; font-size: 12px; font-weight: 700; color: #c9d2c3; }
-        .sim-tooltip .desc { margin-bottom: 8px; font-size: 13px; line-height: 1.35; }
-        .sim-tooltip .req { margin-bottom: 8px; font-size: 12px; font-weight: 700; color: #ff8fa3; }
-        .sim-tooltip .controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
-        .sim-tooltip button { flex: 1; padding: 6px 8px; background: #caa55c; color: #1d1620; border: 2px solid #2b1d18; border-radius: 6px; font-family: inherit; font-size: 12px; font-weight: 700; line-height: 1.2; cursor: pointer; }
-        .sim-tooltip button:hover:not(:disabled) { filter: brightness(1.12); }
-        .sim-tooltip button:disabled { opacity: 0.45; cursor: not-allowed; }
-        .sim-tooltip-close { position: absolute; top: 6px; right: 8px; font-size: 13px; line-height: 1; color: #c9b184; cursor: pointer; user-select: none; }
-        .sim-tooltip-close:hover { color: #fff; }
         /* ============================================================
            ПЛАНИРОВЩИК БИЛДОВ — ВЕРТИКАЛЬНЫЙ САЙДБАР КЛАССОВ (v11.6.3b)
            Горизонтальная строка табов заменена slim-сайдбаром слева
@@ -1711,21 +1623,6 @@ Object.assign(Utils, UtilsApi);
             margin: 2px;
             background: linear-gradient(90deg, transparent, #3d2f44 15%, #3d2f44 85%, transparent);
         }
-        /* v11.6.3: метка класса-владельца общих очков (режим sk.md =
-           'shared'). Аналог нативного .skc-ow из skills.js. */
-        .sim-sidebar .modal-tab.sim-tab .sim-tab-own {
-            margin-left: auto;
-            flex: none;
-            min-width: 16px;
-            padding: 0 4px;
-            border-radius: 8px;
-            background: #7ee08a;
-            color: #12100e;
-            font-size: 11px;
-            font-weight: 900;
-            line-height: 16px;
-            text-align: center;
-        }
         /* Кнопка класса в сайдбаре: вертикальный список, цветная полоска слева.
            Цвет класса в --c (инлайн-стиль таба из BuildSim.classColors),
            цвет текста на заливке — в --ct (BuildSim.classTextColors):
@@ -1768,12 +1665,6 @@ Object.assign(Utils, UtilsApi);
             border-left-color: var(--c, #caa55c);
             color: var(--ct, #12100e);
         }
-        .sim-sidebar .modal-tab.sim-tab .sim-svg {
-            width: 16px;
-            height: 16px;
-            flex: none;
-        }
-        .sim-load-select option { background: #0f0f15; color: #fff; }
         .build-right { width: 250px; flex-shrink: 0; background: #1e1724; padding: 15px; border-radius: 8px; border: 1px solid #3d2f44; height: fit-content; }
         /* Панель статов справа */
         .stats-panel { background: #1e1724; border: 1px solid #3d2f44; border-radius: 8px; padding: 15px; }
@@ -1806,7 +1697,13 @@ Object.assign(Utils, UtilsApi);
            class="btn" — родной класс игры, но у него нет фона/рамки, поэтому
            цвета аддона задаём по id (специфичность выше класса). :disabled —
            кулдаун 5 минут или идущее сканирование. */
-        #lg-auction-full-scan {
+`);
+
+    // ===== src/core/styles/auction.js =====
+    // ============================================================
+    // STYLES — часть auction.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        #lg-auction-full-scan {
             min-height: 0;
             padding: 5px 12px;
             background: #2a2030;
@@ -1832,7 +1729,13 @@ Object.assign(Utils, UtilsApi);
             pointer-events: none;
         }
         .loader { display: flex; justify-content: center; align-items: center; height: 100px; font-size: 16px; color: #caa55c; font-weight: bold; }
-        .${DOM_IDS.fabWrap}, .legion-fab-wrap { position: fixed; bottom: 20px; right: 20px; z-index: 10000; touch-action: none; user-select: none; }
+`);
+
+    // ===== src/core/styles/fab.js =====
+    // ============================================================
+    // STYLES — часть fab.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        .${DOM_IDS.fabWrap}, .legion-fab-wrap { position: fixed; bottom: 20px; right: 20px; z-index: 10000; touch-action: none; user-select: none; }
         .${DOM_IDS.fabBtn}, .legion-fab-btn { width: 52px; height: 52px; border-radius: 50%; background: #1d1620; border: 2px solid #caa55c; color: #ffcf6a; font-size: 26px; display: flex; justify-content: center; align-items: center; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,0.75); transition: transform 0.2s, background 0.2s; position: relative; }
         .${DOM_IDS.fabBtn}:hover, .legion-fab-btn:hover { background: #2a2030; transform: scale(1.08); }
         .${DOM_IDS.fabBtn}:active, .legion-fab-btn:active { transform: scale(0.95); }
@@ -2007,8 +1910,7 @@ Object.assign(Utils, UtilsApi);
             height: 32px;
             min-width: 32px;
         }
-        #auction-body .b-lot-art img,
-        #auction-body .b-lot-art svg {
+        #auction-body .b-lot-art img, #auction-body .b-lot-art svg {
             width: 26px;
             height: 26px;
         }
@@ -2017,12 +1919,17 @@ Object.assign(Utils, UtilsApi);
             height: 30px;
             min-width: 30px;
         }
-        #dossier-lots-container .b-lot-art img,
-        #dossier-lots-container .b-lot-art svg {
+        #dossier-lots-container .b-lot-art img, #dossier-lots-container .b-lot-art svg {
             width: 24px;
             height: 24px;
         }
-        /* ============================================================
+`);
+
+    // ===== src/core/styles/hud.js =====
+    // ============================================================
+    // STYLES — часть hud.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        /* ============================================================
            HUD ПРОФИЛЯ (v11.7.2): 260px, прокручиваемое тело и полосы HP/XP.
            Карточка никогда не вылезает за экран: max-height 82vh, а скролл
            живёт в .player-hud-body, шапка с кнопками остаётся сверху.
@@ -2095,7 +2002,13 @@ Object.assign(Utils, UtilsApi);
         .party-error { color: #ff8fa3; font-size: 12px; line-height: 1.35; }
         .party-error:empty { display: none; }
 
-        /* ============================================================
+`);
+
+    // ===== src/core/styles/party.js =====
+    // ============================================================
+    // STYLES — часть party.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        /* ============================================================
            HUD ПАТИ (modules/party.js): карточки HP, журнала и чата (v11.7.0)
            ============================================================ */
         .party-hud-container {
@@ -2132,8 +2045,7 @@ Object.assign(Utils, UtilsApi);
             -webkit-user-select: none;
             touch-action: none;
         }
-        .party-drag-handle:active,
-        .party-hud-container.party-dragging .party-drag-handle {
+        .party-drag-handle:active, .party-hud-container.party-dragging .party-drag-handle {
             cursor: grabbing;
         }
 
@@ -2393,7 +2305,13 @@ Object.assign(Utils, UtilsApi);
             filter: brightness(1.15);
         }
 
-        /* ============================================================
+`);
+
+    // ===== src/core/styles/planner-scroll.js =====
+    // ============================================================
+    // STYLES — часть planner-scroll.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        /* ============================================================
            ПЛАНИРОВЩИК БИЛДОВ — СКРОЛЛ ДЕРЕВА + ГРАНИЦЫ МОДАЛКИ (v11.6.3b)
            v11.6.3a: высота модалки = min(контент, 100vh - 40px).
            v11.6.3b: прокрутка переехала ВНУТРЬ (.sim-main-content) — модалка
@@ -2432,9 +2350,7 @@ Object.assign(Utils, UtilsApi);
            .active): правило по одному #id перебило бы
            .tab-content { display: none } и вкладка «Билды» оставалась бы
            видимой при переключении на «Заточку». */
-        #tab-hero-build.active,
-        #tab-hero-ench.active,
-        #hp-buildsim-container {
+        #tab-hero-build.active, #tab-hero-ench.active, #hp-buildsim-container {
             display: flex !important;
             flex-direction: column !important;
             flex: 1 1 auto !important;
@@ -2459,25 +2375,14 @@ Object.assign(Utils, UtilsApi);
             flex: none !important;
             height: auto !important;
         }
-        /* 3. Обертка дерева: без внутреннего скролла и без flex-сжатия,
-           чтобы не было «скролла в скролле» (v11.6.3a). */
-        #hp-buildsim-container .sim-tree-wrap {
-            overflow: visible !important;
-            flex: none !important;
-            min-height: auto !important;
-            padding-bottom: 0 !important;
-        }
-        /* 4. Запас хода под нижний ряд узлов (узлы выступают за sim-in 630px).
-           v11.6.2a.5: подписи больше не клипаются по 2 строки, запас 45 -> 60px.
-           v11.6.3a: 60 -> 80px — жесткий запас под нижний ряд, чтобы скролл
-           модалки гарантированно «доехал» до иконок и подписей. */
-        #hp-buildsim-container .sim-tree-inner {
-            overflow: visible !important;
-            height: auto !important;
-            padding-bottom: 80px !important;
-        }
 
-        /* ============================================================
+`);
+
+    // ===== src/core/styles/auction-ui.js =====
+    // ============================================================
+    // STYLES — часть auction-ui.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        /* ============================================================
            11.6.2c.5: UI/UX РЕДИЗАЙН «СКАНЕРА АУКЦИОНА»
            Карточные строки в нативном стиле игры: полоска редкости слева,
            двухстрочная карточка предмета, чипы второстепенных данных,
@@ -2581,7 +2486,13 @@ Object.assign(Utils, UtilsApi);
         .custom-modal .auc-table td.auc-empty { background: transparent; border-left: none; text-align: center; padding: 20px; color: #888; }
         .auc-footer { margin-top: 8px; font-size: 12px; color: #8b7f96; text-align: right; }
 
-        /* ============================================================
+`);
+
+    // ===== src/core/styles/combat.js =====
+    // ============================================================
+    // STYLES — часть combat.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        /* ============================================================
            11.7.0: РУЧНАЯ ВСТАВКА В ПОЛЕ КОМАНДЫ ПОХОДА (#qSayIn)
            Игра глушит вставку (noPaste на paste/drop/beforeinput), а слово
            механики босса в походе (.q-nc — canvas) отдаётся с
@@ -2648,7 +2559,13 @@ Object.assign(Utils, UtilsApi);
         }
         .lg-combat-cmd:hover { background: #ffcf6a; color: #000; }
         .lg-combat-cmd.copied { background: #4cc95a; border-color: #4cc95a; color: #16121a; }
-        /* ============================================================
+`);
+
+    // ===== src/core/styles/pocket-city.js =====
+    // ============================================================
+    // STYLES — часть pocket-city.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        /* ============================================================
            11.7.0: СБОР ГИЛЬДИИ НА ЭЛИТНОГО МОНСТРА (modules/pocket-city.js)
            Плавающее уведомление о чужом открытом сборе (POST /api/citymon/act
            { op: 'elist' }) с кнопкой «Присоединиться» (op: 'ejoin').
@@ -2742,7 +2659,13 @@ Object.assign(Utils, UtilsApi);
         #lg-citymon-gather.lg-cm-size-m { right: 16px; bottom: 108px; }
         #lg-citymon-gather.lg-cm-size-s { right: 16px; bottom: 108px; }
 
-        /* ============================================================
+`);
+
+    // ===== src/core/styles/planner-arena.js =====
+    // ============================================================
+    // STYLES — часть planner-arena.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        /* ============================================================
            11.6.5c: СПОСОБНОСТИ АРЕНЫ (modules/hero-planner.js)
            Вкладка «⚔️ Арена»: шапка с жетонами навыков, ветки класса,
            два слота (способность 3-го хода / ульта 5-го хода) и
@@ -2915,12 +2838,10 @@ Object.assign(Utils, UtilsApi);
             align-self: start;
             border-collapse: collapse;
         }
-        .hp-ench-table tbody,
-        .hp-ench-table tr {
+        .hp-ench-table tbody, .hp-ench-table tr {
             height: auto !important;
         }
-        .custom-modal .hp-ench-table th,
-        .custom-modal .hp-ench-table td {
+        .custom-modal .hp-ench-table th, .custom-modal .hp-ench-table td {
             padding: 3px 8px !important;
             line-height: 1.2 !important;
             height: auto !important;
@@ -3180,8 +3101,7 @@ Object.assign(Utils, UtilsApi);
             font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px;
             color: #ffcf6a; font-weight: bold; margin-bottom: 4px;
         }
-        .hp-side-cols,
-        .hp-side-row {
+        .hp-side-cols, .hp-side-row {
             display: grid; grid-template-columns: 1fr auto 46px;
             align-items: baseline; gap: 6px;
         }
@@ -3189,8 +3109,7 @@ Object.assign(Utils, UtilsApi);
             font-size: 10px; color: #7f7389; text-transform: uppercase;
             letter-spacing: 0.3px; border-bottom: 1px solid #33283d; padding-bottom: 4px;
         }
-        .hp-side-cols span:nth-child(2),
-        .hp-side-cols span:nth-child(3) { text-align: right; }
+        .hp-side-cols span:nth-child(2), .hp-side-cols span:nth-child(3) { text-align: right; }
         .hp-side-row {
             padding: 2px 0; color: #d8c9a8;
             border-bottom: 1px dashed rgba(255, 255, 255, 0.04);
@@ -3218,8 +3137,7 @@ Object.assign(Utils, UtilsApi);
             display: flex; align-items: center; gap: 6px;
             font-size: 12px; color: #d8c9a8; white-space: nowrap;
         }
-        .hp-fit-field select,
-        .hp-fit-field input {
+        .hp-fit-field select, .hp-fit-field input {
             background: #111; border: 1px solid #555; color: #fff;
             padding: 3px 6px; border-radius: 4px; font-weight: bold; font-size: 12px;
         }
@@ -3342,8 +3260,7 @@ Object.assign(Utils, UtilsApi);
             box-shadow: 0 0 0 1.5px #86efac;
         }
         .av-mh.lgu-ally-slot .av-nm span { color: #bbf7d0 !important; }
-        .av-mh.lgu-ally-slot .av-f,
-        .av-hero.av-foe.lgu-ally-slot .av-f {
+        .av-mh.lgu-ally-slot .av-f, .av-hero.av-foe.lgu-ally-slot .av-f {
             filter: drop-shadow(0 0 5px rgba(74, 222, 128, .9));
         }
         .av-hero.av-foe.lgu-ally-slot .av-nm {
@@ -3371,8 +3288,7 @@ Object.assign(Utils, UtilsApi);
             font: 700 13.5px var(--gw-bt, 'Russo One', sans-serif);
             color: var(--gw-title, #5a3458);
         }
-        .lgu-agit-head > span,
-        .lgu-agit-head > div > span { font-size: 11.5px; color: var(--gw-mute, #6b5148); }
+        .lgu-agit-head > span, .lgu-agit-head > div > span { font-size: 11.5px; color: var(--gw-mute, #6b5148); }
         .lgu-agit-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
         .lgu-agit-items > li {
             display: grid;
@@ -3403,7 +3319,13 @@ Object.assign(Utils, UtilsApi);
         .lgu-agit-abs em { font-style: normal; font-size: 10.5px; opacity: .85; }
 
 
-        /* ============================================================
+`);
+
+    // ===== src/core/styles/guild.js =====
+    // ============================================================
+    // STYLES — часть guild.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        /* ============================================================
            «СТАТИСТИКА ГИЛЬДИИ» (modules/guild-summary.js)
            Четвёртая вкладка в НАТИВНОМ окне гильдии (.gl-modal ->
            .gl-tabs.gl-tabs1 -> .gl-pane). Палитра — переменные темы
@@ -3570,8 +3492,7 @@ Object.assign(Utils, UtilsApi);
 
         /* v11.7: кликабельные строки участников (инспектор героя). */
         .lgu-gl-hero-row { cursor: pointer; }
-        .lgu-gl-hero-row:hover,
-        .lgu-gl-hero-row:focus-visible {
+        .lgu-gl-hero-row:hover, .lgu-gl-hero-row:focus-visible {
             border-color: var(--gw-sel, #5a3458);
             background: var(--gw-chip, rgba(43, 29, 24, .12));
             outline: none;
@@ -3664,7 +3585,13 @@ Object.assign(Utils, UtilsApi);
             .lgu-gl-grid { grid-template-columns: minmax(0, 1fr); }
         }
 
-        /* ============================================================
+`);
+
+    // ===== src/core/styles/skillmap.js =====
+    // ============================================================
+    // STYLES — часть skillmap.js (v11.7.2.1)
+    // ============================================================
+    STYLES_PARTS.push(`        /* ============================================================
            ПЛАНИРОВЩИК БИЛДОВ — РАДИАЛЬНОЕ СОЗВЕЗДИЕ
            Модуль: modules/build-sim.js. Карта повторяет skillmap.js:
            viewBox="-600 -600 1200 1200", центр 'hub' в (0,0),
@@ -4039,7 +3966,13 @@ Object.assign(Utils, UtilsApi);
         }
 
 
-    `;
+    `);
+
+    // ===== src/core/styles/index.js =====
+    // ============================================================
+    // STYLES — итоговая строка для <style> (v11.7.2.1)
+    // ============================================================
+    const STYLES = STYLES_PARTS.join('\n');
 
     // ===== src/core/hooks.js =====
     // ============================================================
@@ -4424,12 +4357,12 @@ Object.assign(Utils, UtilsApi);
     // 2.0. HTML-ШАБЛОНЫ UI (core/ui-templates.js)
     //
     // Единственное место, где живёт разметка FAB-меню, модалок и HUD.
-    // Вызывающий код (main.js, core/ui.js, modules/pocket-city.js) получает
+    // Вызывающий код (main.js, core/ui/*, modules/pocket-city.js) получает
     // готовую строку для innerHTML / UI.showModal().
     // Логика (обработчики, запросы, состояние) остаётся на месте: шаблоны —
     // чистые функции от переданных данных, побочных эффектов нет.
     //
-    // Подключается между core/hooks.js и core/ui.js (см. CORE_ORDER):
+    // Подключается между core/live-link.js и core/ui/* (см. CORE_ORDER):
     // UITemplates нужен UI.openSettings()/UI.togglePlayerHud() по вызову,
     // поэтому TDZ-порядок должен держать его строго перед ui.js.
     // ============================================================
@@ -5018,34 +4951,42 @@ Object.assign(Utils, UtilsApi);
         }
     };
 
-    // ===== src/core/ui.js =====
+    // ===== src/core/ui/core.js =====
     // ============================================================
     // 2. UI-ФАБРИКА
     // ============================================================
-    const UI = {
+    // v11.7.2.1: декомпозиция — базовый объект. Части дополняют его
+    // через Object.assign в файлах того же каталога.
+const UI = {
+
         _hudTimer: null,
-        // v11.7.2: момент последнего события `me` LGLiveLink. Пока снимок
-        // свежий, HUD предпочитает его G.ME (тот может отставать или быть
-        // недоступен в песочнице).
-        _heroLiveSeenAt: 0,
-        _heroLiveUnsubscribe: null,
-        _heroLiveDead: false,
+
         _toastTimer: null,
+
         _toastClickHandler: null,
+
         // ПАТЧ 11.6.5g: узлы меню аддона + режим входа в него.
         //   _navMode: 'fab' — плавающая кнопка (шахта/поход),
         //             'native' — кнопка в баре игры (город).
         _fabWrap: null,
+
         _fabBtn: null,
+
         _fabMenu: null,
+
         _navMode: '',
+
         _navObserver: null,
+
         _navRetryTimer: null,
+
         _navRetries: 0,
+
         // ПАТЧ 11.6.5h.1: дубль состояния тумблера «Кнопка аддона в нижнем
         // меню игры». Нужен, если localStorage недоступен/заблокирован —
         // тогда выбор живёт в памяти до перезагрузки страницы.
         _nativeFabDisabled: false,
+
         showToast(msg, isError = false, onClick = null) {
             let toast = document.getElementById('lg-global-toast');
             if (!toast) {
@@ -5087,6 +5028,7 @@ Object.assign(Utils, UtilsApi);
                 }
             }, 2500);
         },
+
         closeModals() {
             // Запись хоткея не должна пережить закрытие модалки: иначе
             // следующий keydown молча перехватывался бы «висящим» рекордером.
@@ -5099,6 +5041,7 @@ Object.assign(Utils, UtilsApi);
             document.querySelectorAll('.' + DOM_IDS.customModal).forEach(el => el.remove());
             document.querySelectorAll('.sim-card').forEach(el => el.remove());
         },
+
         makeDraggable(element, handleSelector = 'h2', storageKey = 'LEGION_MODAL_POS') {
             if (!element) return;
             const handle = typeof handleSelector === 'string' ? element.querySelector(handleSelector) : handleSelector;
@@ -5190,6 +5133,7 @@ Object.assign(Utils, UtilsApi);
                 e.preventDefault();
             });
         },
+
         showModal(html, options = {}) {
             this.closeModals();
             if (typeof options === 'boolean') options = { compact: options };
@@ -5225,6 +5169,572 @@ Object.assign(Utils, UtilsApi);
 
             return modal;
         },
+
+        /**
+         * «💛 Благодарность» из футера FAB-меню: титры с никами тех, кто
+         * помог аддону. Разметка — UITemplates.thanksModal(), закрытие
+         * (крестик / Esc / клик по затемнению при наличии) — общий showModal.
+         */
+        openThanks() {
+            return this.showModal(UITemplates.thanksModal(), { compact: true, customClass: 'lg-thanks-modal' });
+        },
+
+        // 🏰 Карманный город вынесен в modules/pocket-city.js (v11.6.0, этап 3):
+        //    UI.openPocketCity()     -> PocketCity.open()
+        //    UI.openNativeBuilding() -> PocketCity.openNativeBuilding()
+        // ------------------------------------------------------------
+        // ПАТЧ 11.6.5g: единая точка входа в меню аддона.
+        //
+        // Меню открывают двое: круглая FAB (шахта/поход) и нативная
+        // кнопка «Аддон» в баре города (#gu-hud .gu-main). Логика «в какую
+        // сторону раскрывать» живёт здесь, чтобы оба входа вели себя одинаково.
+        // ------------------------------------------------------------
+        toggleFabMenu() {
+            const menu = this._fabMenu
+                || document.getElementById(DOM_IDS.fabMenu)
+                || document.getElementById('legion-fab-menu');
+            if (!menu) return false;
+
+            if (menu.classList.contains('open')) {
+                this.closeFabMenu();
+                return false;
+            }
+
+            const viewportH = window.innerHeight || 800;
+            // У скрытого (display:none) меню scrollHeight равен 0, поэтому
+            // «|| 400» и зажим по высоте окна — как в старом обработчике FAB.
+            const menuHeight = Math.min(menu.scrollHeight || 400, viewportH - 120);
+
+            // ПАТЧ 11.6.6e: снимаем inline-координаты, выставленные в прошлый
+            // раз для нативной кнопки, иначе меню «прилипнет» к краю экрана
+            // и в шахте, где снова работает плавающая FAB.
+            this._resetMenuPosition(menu);
+
+            // ПАТЧ 11.6.6e: в городе вход — кнопка «Аддон» в нижнем баре.
+            // Раньше якорем всегда считалась плавающая FAB, но в городе она
+            // скрыта (display:none), и меню (position:absolute от
+            // .legion-fab-wrap) уезжало в правый нижний угол экрана.
+            const nativeBtn = this._getNativeNavButton();
+            if ((this._navMode === 'native' || nativeBtn) && this._positionMenuAboveButton(menu, nativeBtn)) {
+                menu.classList.remove('open-down');
+                menu.classList.add('open');
+                return true;
+            }
+
+            // Якорь — сама FAB, а когда она скрыта (город) — её обёртка:
+            // wrap сохраняет позицию, выбранную перетаскиванием.
+            let anchorTop = null;
+            const btnRect = this._fabBtn ? this._fabBtn.getBoundingClientRect() : null;
+            if (btnRect && btnRect.height > 0) anchorTop = btnRect.top;
+            if (anchorTop === null && this._fabWrap) anchorTop = this._fabWrap.getBoundingClientRect().top;
+            if (anchorTop === null) anchorTop = viewportH;
+
+            menu.classList.toggle('open-down', anchorTop < menuHeight + 20);
+            menu.classList.add('open');
+            return true;
+        },
+
+
+        // ПАТЧ 11.6.6e: нативная кнопка «Аддон» в баре города (создаётся в
+        // syncNavButton). Берём только реально отрисованную: бар скрывается
+        // при открытом окне героя/чате на мобиле — тогда единственный вход
+        // в меню остаётся плавающая FAB, и якорем должна быть она.
+        _getNativeNavButton() {
+            // ПАТЧ 11.7.2: кнопок в документе может быть несколько — игра
+            // пересобирает #gu-hud, а старый узел остаётся в DOM скрытым.
+            // Берём только реально отрисованную кнопку в видимом баре.
+            const buttons = document.querySelectorAll('.lgu-nav-btn');
+            for (const btn of buttons) {
+                if (btn.getClientRects().length === 0) continue;
+                const bar = btn.closest('#gu-hud .gu-main') || btn.parentElement;
+                if (bar && bar.getClientRects().length > 0) return btn;
+            }
+            return null;
+        },
+
+
+        // ============================================================
+        // ПАТЧ 11.7.2: ЕДИНЫЙ КОНТРОЛЛЕР ВХОДА В МЕНЮ АДДОНА
+        //
+        // Входов в меню два:
+        //   • плавающая FAB (.${DOM_IDS.fabWrap}) — шахта, поход, город
+        //     с выключенным тумблером или скрытым баром;
+        //   • кнопка «Аддон» в нижнем баре города (.lgu-nav-btn).
+        //
+        // Раньше каждый вход управлял только собой, поэтому при переходах
+        // (Карманный Город -> Аукцион и другие здания) и при пересборке
+        // игрового HUD в DOM могли остаться несколько FAB: от предыдущего
+        // запуска скрипта (другой RAND_ID) или от гонки boot(). Теперь
+        // монтирование идемпотентно: перед показом FAB всегда проверяется
+        // видимость встроенной кнопки «Аддон», а лишние экземпляры
+        // вычищаются из DOM.
+        // ============================================================
+
+        /**
+         * Все обёртки FAB в документе, включая экземпляры прошлых запусков.
+         * DOM_IDS.fabWrap содержит случайный RAND_ID, поэтому ищем ещё и по
+         * стабильному суффиксу id/класса «-fab-wrap» (например, x-abcd-fab-wrap).
+         * @returns {HTMLElement[]} только верхние обёртки, без вложенных
+         */
+        _fabWraps() {
+            const nodes = new Set();
+            const add = (sel) => {
+                try { document.querySelectorAll(sel).forEach(el => nodes.add(el)); } catch (e) {}
+            };
+            add(`.${DOM_IDS.fabWrap}`);
+            add(`#${DOM_IDS.fabWrap}`);
+            add('[id$="-fab-wrap"]');
+            add('[class*="-fab-wrap"]');
+
+            const list = Array.from(nodes);
+            // Если селектор зацепил вложенный узел, удалять нужно верхнюю
+            // обёртку: иначе останется пустой контейнер с тем же суффиксом.
+            return list.filter(el => !list.some(other => other !== el && other.contains(el)));
+        },
+
+
+        /**
+         * Оставляет ровно один экземпляр FAB и перепривязывает ссылки
+         * this._fabWrap / _fabBtn / _fabMenu к живым узлам DOM.
+         * @param {HTMLElement|null} keep обёртка, которую нужно сохранить
+         * @returns {HTMLElement|null} каноническая обёртка
+         */
+        pruneFabDuplicates(keep = null) {
+            const wraps = this._fabWraps();
+            if (!wraps.length) {
+                this._fabWrap = this._fabBtn = this._fabMenu = null;
+                return null;
+            }
+
+            let canonical = (keep && wraps.includes(keep)) ? keep : null;
+            if (!canonical && this._fabWrap && wraps.includes(this._fabWrap)) canonical = this._fabWrap;
+            if (!canonical) {
+                // Предпочитаем экземпляр текущего запуска (с нашим RAND_ID).
+                canonical = wraps.find(el => el.id === DOM_IDS.fabWrap || el.classList.contains(DOM_IDS.fabWrap)) || wraps[0];
+            }
+
+            wraps.forEach(el => {
+                if (el === canonical) return;
+                try { el.remove(); } catch (e) {}
+            });
+
+            this._fabWrap = canonical;
+            this._fabBtn = canonical.querySelector(`#${DOM_IDS.fabBtn}`)
+                || canonical.querySelector(`.${DOM_IDS.fabBtn}`)
+                || canonical.querySelector('.legion-fab-btn');
+            this._fabMenu = canonical.querySelector(`#${DOM_IDS.fabMenu}`)
+                || canonical.querySelector(`.${DOM_IDS.fabMenu}`)
+                || canonical.querySelector('.legion-fab-menu');
+            return canonical;
+        },
+
+
+        /** Полностью убирает все обёртки FAB (перед повторным монтированием). */
+        removeAllFabs() {
+            this._fabWraps().forEach(el => {
+                try { el.remove(); } catch (e) {}
+            });
+            this._fabWrap = this._fabBtn = this._fabMenu = null;
+        },
+
+
+        /** Виден ли сейчас вход «Аддон» в нижнем баре города. */
+        hasVisibleNativeNav() {
+            const btn = this._getNativeNavButton();
+            if (!btn) return false;
+            const bar = btn.closest('#gu-hud .gu-main') || btn.parentElement;
+            return !!bar && bar.getClientRects().length > 0;
+        },
+
+
+        /**
+         * Показ/скрытие FAB по живому узлу (ссылка могла устареть после
+         * пересборки игрового DOM). Возвращает false, если кнопки нет.
+         */
+        _setFabVisible(visible) {
+            let btn = (this._fabBtn && this._fabBtn.isConnected) ? this._fabBtn : null;
+            if (!btn && this._fabWrap && this._fabWrap.isConnected) {
+                btn = this._fabWrap.querySelector(`#${DOM_IDS.fabBtn}`)
+                    || this._fabWrap.querySelector(`.${DOM_IDS.fabBtn}`)
+                    || this._fabWrap.querySelector('.legion-fab-btn');
+            }
+            if (!btn) return false;
+            this._fabBtn = btn;
+            btn.style.display = visible ? 'flex' : 'none';
+            return true;
+        },
+
+
+        /**
+         * Идемпотентное монтирование FAB. main.js передаёт готовую обёртку
+         * (единственное место, где создаётся разметка), а метод:
+         *   1) вычищает дубли прошлых запусков, оставляя переданную обёртку;
+         *   2) если видна встроенная кнопка «Аддон» — FAB скрывается,
+         *      режим сразу переключается на 'native';
+         *   3) иначе FAB показывается, режим 'fab'.
+         * Повторный вызов не создаёт второй экземпляр и не плодит обработчики.
+         *
+         * @param {HTMLElement} wrap вновь созданная обёртка FAB
+         * @returns {{wrap: HTMLElement, mode: 'fab'|'native'}|null}
+         */
+        mountFab(wrap) {
+            if (!wrap || !wrap.isConnected) return null;
+
+            const canonical = this.pruneFabDuplicates(wrap) || wrap;
+            const btn = canonical.querySelector(`#${DOM_IDS.fabBtn}`)
+                || canonical.querySelector(`.${DOM_IDS.fabBtn}`)
+                || canonical.querySelector('.legion-fab-btn');
+            if (!btn) return null;
+
+            this._fabWrap = canonical;
+            this._fabBtn = btn;
+            this._fabMenu = canonical.querySelector(`#${DOM_IDS.fabMenu}`)
+                || canonical.querySelector(`.${DOM_IDS.fabMenu}`)
+                || canonical.querySelector('.legion-fab-menu');
+
+            // Встроенная городская кнопка «Аддон» важнее: пока она на экране,
+            // плавающий экземпляр не показываем — иначе два входа подряд.
+            if (this.hasVisibleNativeNav()) {
+                this._setFabVisible(false);
+                this._navMode = 'native';
+                return { wrap: canonical, mode: 'native' };
+            }
+
+            this._setFabVisible(true);
+            this._navMode = 'fab';
+            return { wrap: canonical, mode: 'fab' };
+        },
+
+
+        // ПАТЧ 11.6.6e: меню — ребёнок .legion-fab-wrap (position:fixed в
+        // правом нижнем углу), поэтому position:absolute + right/bottom
+        // привязывали его к углу экрана, а не к кнопке. Прибиваем меню к
+        // нативной кнопке через position:fixed с координатами окна.
+        _positionMenuAboveButton(menu, btn) {
+            if (!menu || !btn) return false;
+            const rect = btn.getBoundingClientRect();
+            if (!rect || rect.width <= 0 || rect.height <= 0) return false;
+
+            const viewportW = window.innerWidth || 1000;
+            const viewportH = window.innerHeight || 800;
+            // У скрытого (display:none) меню offsetWidth/scrollHeight равны 0 —
+            // берём значения из CSS: min-width 220px, запас по высоте «|| 400».
+            const menuWidth = menu.offsetWidth || 220;
+            const menuHeight = Math.min(menu.scrollHeight || 400, viewportH - 120);
+
+            // По горизонтали центрируем меню над кнопкой и зажимаем в окно,
+            // чтобы у правого края оно не обрезалось.
+            let left = rect.left + rect.width / 2 - menuWidth / 2;
+            left = Math.max(8, Math.min(left, viewportW - menuWidth - 8));
+
+            menu.style.position = 'fixed';
+            menu.style.right = 'auto';
+            menu.style.left = left + 'px';
+
+            if (rect.top >= menuHeight + 20) {
+                // Место есть — раскрываем над кнопкой:
+                // bottom = высота окна − верх кнопки + отступ 10px.
+                menu.style.top = 'auto';
+                menu.style.bottom = (viewportH - rect.top + 10) + 'px';
+            } else {
+                // Места сверху мало (мобильный ландшафт) — раскрываем вниз,
+                // но не выпускаем меню за нижнюю границу окна.
+                menu.style.bottom = 'auto';
+                menu.style.top = Math.max(8, Math.min(rect.bottom + 10, viewportH - menuHeight - 8)) + 'px';
+            }
+            return true;
+        },
+
+
+        // ПАТЧ 11.6.6e: сбрасываем inline-координаты нативной кнопки, чтобы
+        // меню снова подчинялось стилям .legion-fab-menu (absolute от wrap).
+        _resetMenuPosition(menu) {
+            if (!menu) return;
+            ['position', 'left', 'right', 'top', 'bottom'].forEach(prop => {
+                menu.style.removeProperty(prop);
+            });
+        },
+
+
+        closeFabMenu() {
+            const menu = this._fabMenu
+                || document.getElementById(DOM_IDS.fabMenu)
+                || document.getElementById('legion-fab-menu');
+            if (!menu) return;
+            menu.classList.remove('open');
+            menu.classList.remove('open-down');
+            // ПАТЧ 11.6.6e: иначе следующее открытие из FAB унаследует
+            // координаты нативной кнопки.
+            this._resetMenuPosition(menu);
+        },
+
+
+        // Кнопка «Аддон» для нативного бара игры. Классы .gu-b/.gu-bi/.gu-bl
+        // родные (site/style.css игры), поэтому размер кружка, шрифт подписи
+        // и подсветку берём у нативного худа — свой CSS почти не нужен.
+        createNativeNavButton() {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'gu-b lgu-nav-btn';
+            btn.setAttribute('data-gu', 'lgu-menu');
+            btn.title = 'Меню аддона Legion';
+            btn.setAttribute('aria-label', 'Меню аддона Legion');
+            btn.innerHTML = `
+                <span class="gu-bi" style="box-shadow: 0 0 0 1.5px #caa55c;">
+                    <span style="font-size: 26px; line-height: 1;">🐱</span>
+                </span>
+                <span class="gu-bl" style="color: #ffcf6a;">Аддон</span>
+            `;
+            // pointerdown гасим: setupFab закрывает меню «кликом снаружи»
+            // именно на pointerdown, иначе повторный клик по кнопке закрывал
+            // бы меню и тут же открывал его снова.
+            btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.toggleFabMenu();
+            });
+            return btn;
+        },
+
+
+        // ПАТЧ 11.6.5h.1: включён ли вход в меню через нижний бар игры.
+        // Источник правды — localStorage, но его чтение может быть недоступно
+        // (приватный режим, ограничения песочницы), поэтому выбор дублируется
+        // в памяти (_nativeFabDisabled): тумблер работает до перезагрузки даже
+        // без хранилища, а «мусорное» значение в нём трактуется как «включено».
+        _nativeFabEnabled() {
+            // Settings.get() при недоступном хранилище вернёт дефолт, поэтому
+            // запрет из памяти (_nativeFabDisabled) проверяем первым.
+            return Settings.get('nativeFab') && this._nativeFabDisabled !== true;
+        },
+
+
+        // ПАТЧ 11.6.6g: открыта ли Шахта.
+        //
+        // Шахта в игре — не вкладка, а полноэкранный оверлей `.mn` (mine.js
+        // вешает на body `mn-on`), который лежит ПОВЕРХ «Города». Класс
+        // html.gu-city при этом не снимается, поэтому по классам <html> мы
+        // по-прежнему «в городе» — и нативная кнопка «Аддон» вместе с баром
+        // уезжает под оверлей. Ловим шахту по body.mn-on; запасная проверка —
+        // реально отрисованный `.mn` (на случай, если класс не сняли после
+        // выхода или оверлей остался висеть в DOM).
+        isInMine() {
+            if (document.body && document.body.classList.contains('mn-on')) return true;
+            const mine = document.querySelector('.mn');
+            return !!mine && mine.getClientRects().length > 0;
+        },
+
+
+        // Умное переключение входа в меню:
+        //   Город       — есть нативный бар: наша кнопка встаёт первой, FAB прячем;
+        //   Шахта/Поход — бара нет: возвращаем плавающую FAB.
+        // #gu-hud игра создаёт один раз и после выхода из города оставляет в DOM
+        // (скрывая через html.gu-city), поэтому наличия бара ещё не достаточно.
+        // ПАТЧ 11.6.6g: шахту (оверлей .mn поверх города, html.gu-city остаётся)
+        // проверяем ОТДЕЛЬНО и раньше тумблера — см. первую ветку метода.
+        syncNavButton() {
+            // ПАТЧ 11.7.2: перед любым решением о показе FAB приводим DOM
+            // к инварианту «ровно один экземпляр». Это убирает дубли от
+            // второго запуска скрипта/прошлого RAND_ID, в том числе если
+            // FAB оказалась поверх встроенной кнопки «Аддон».
+            this.pruneFabDuplicates();
+
+            // ПАТЧ 11.6.6g: в шахте бара игры не видно (он под оверлеем `.mn`),
+            // поэтому единственный вход в аддон — плавающая FAB. Ветка стоит
+            // ДО проверки тумблера: при включённом «📌 Кнопка аддона в нижнем
+            // меню игры» нативная кнопка создаётся в баре города, но в шахте
+            // она недоступна и должна быть убрана из DOM.
+            if (this.isInMine()) {
+                document.querySelectorAll('.lgu-nav-btn').forEach(el => el.remove());
+                this._setFabVisible(true);
+                if (this._navMode !== 'fab') {
+                    // Меню нужно гасить только при переходе из города: там оно
+                    // привязано координатами к нативной кнопке (position:fixed),
+                    // и в шахте эти координаты уже неактуальны. На первом
+                    // вызове (_navMode === '') закрывать нечего.
+                    const fromNative = this._navMode === 'native';
+                    this._navMode = 'fab';
+                    if (fromNative) this.closeFabMenu();
+                }
+                this._navRetries = 0;
+                return false;
+            }
+
+            // ПАТЧ 11.6.5h: тумблер «📌 Кнопка аддона в нижнем меню игры».
+            // Выключен — нативную кнопку не создаём (и убираем уже созданную),
+            // а FAB остаётся плавающей в правом нижнем углу даже в городе.
+            // Состояние читает _nativeFabEnabled() (localStorage + дубль в
+            // памяти), см. ПАТЧ 11.6.5h.1.
+            if (!this._nativeFabEnabled()) {
+                // 1. Удаляем нативную кнопку из бара игры, если она есть.
+                document.querySelectorAll('.lgu-nav-btn').forEach(el => el.remove());
+                // 2. Возвращаем плавающую FAB (её мог спрятать нативный режим).
+                this._setFabVisible(true);
+                this._navMode = 'fab';
+                this._navRetries = 0;
+                return false;
+            }
+
+            const bar = document.querySelector('#gu-hud .gu-main');
+            const inCity = !!bar && document.documentElement.classList.contains('gu-city');
+
+            if (inCity) {
+                this._navRetries = 0;
+
+                // ПАТЧ 11.7.2: один «Аддон» на актуальный бар. После
+                // пересборки #gu-hud (например, при открытии Аукциона из
+                // Карманного Города) в DOM могут остаться кнопки старого
+                // бара — удаляем их, оставляя единственную актуальную.
+                const buttons = Array.from(document.querySelectorAll('.lgu-nav-btn'));
+                const current = buttons.find(el => el.parentElement === bar) || null;
+                buttons.forEach(el => {
+                    if (el === current) return;
+                    try { el.remove(); } catch (e) {}
+                });
+                if (!current) {
+                    bar.prepend(this.createNativeNavButton());
+                }
+
+                if (this._navMode !== 'native') {
+                    this._navMode = 'native';
+                    // Меню, открытое в шахте, не должно висеть в городе без FAB.
+                    this.closeFabMenu();
+                }
+                // Бар бывает скрыт (открыто окно героя, чат на мобиле) —
+                // тогда FAB оставляем, иначе в меню аддона было бы не попасть.
+                // ПАТЧ 11.7.2: смотрим именно на видимость встроенной кнопки
+                // «Аддон»: пока она на экране, плавающий дубль не показываем.
+                this._setFabVisible(!this.hasVisibleNativeNav());
+                return true;
+            }
+
+            // Не город: активный вход — плавающая FAB. Оставшиеся в скрытом
+            // баре кнопки «Аддон» больше не нужны (актуальная создастся при
+            // возвращении в город) и не должны дублировать FAB.
+            document.querySelectorAll('.lgu-nav-btn').forEach(el => el.remove());
+            this._navMode = 'fab';
+            this._setFabVisible(true);
+
+            // HUD игра создаёт лениво (guRender -> guHud, до ~2 с после входа
+            // в город). Пока бара нет, но город уже включён — добиваем парой
+            // отложенных проверок, чтобы FAB не висела поверх нативного бара.
+            if (!bar && document.documentElement.classList.contains('gu-city')) {
+                this._scheduleNavRetry();
+            }
+            return false;
+        },
+
+
+        // До шести повторов по 400 мс: ждём появления #gu-hud после входа
+        // в город (см. syncNavButton).
+        _scheduleNavRetry() {
+            if (this._navRetryTimer || this._navRetries >= 6) return;
+            this._navRetries += 1;
+            this._navRetryTimer = setTimeout(() => {
+                this._navRetryTimer = null;
+                this.syncNavButton();
+            }, 400);
+        },
+
+
+        setupFab(wrap, btn, menu) {
+            // ПАТЧ 11.6.5g: ссылки нужны toggleFabMenu()/syncNavButton() —
+            // меню одно, а входов в него два (FAB и кнопка в баре города).
+            this._fabWrap = wrap;
+            this._fabBtn = btn;
+            this._fabMenu = menu;
+            let dragging = false, startX = 0, startY = 0, offX = 0, offY = 0, hasMoved = false;
+
+            btn.addEventListener('pointerdown', (e) => {
+                dragging = true;
+                hasMoved = false;
+                startX = e.clientX;
+                startY = e.clientY;
+                btn.setPointerCapture(e.pointerId);
+
+                const r = wrap.getBoundingClientRect();
+                offX = e.clientX - r.left;
+                offY = e.clientY - r.top;
+            });
+
+            btn.addEventListener('pointermove', (e) => {
+                if (!dragging) return;
+                if (!hasMoved && Math.hypot(e.clientX - startX, e.clientY - startY) > 5) {
+                    hasMoved = true;
+                }
+                if (hasMoved) {
+                    // Ограничиваем координаты рамками окна: иначе FAB можно утащить
+                    // за пределы экрана и потерять (позиция ещё и сохраняется).
+                    const clamped = Utils.clampPosition(
+                        wrap,
+                        { left: e.clientX - offX, top: e.clientY - offY },
+                        { width: 50, height: 50 }
+                    );
+                    if (!clamped) return;
+                    wrap.style.left = `${clamped.left}px`;
+                    wrap.style.top = `${clamped.top}px`;
+                    wrap.style.right = 'auto';
+                    wrap.style.bottom = 'auto';
+                }
+            });
+
+            btn.addEventListener('pointerup', (e) => {
+                if (!dragging) return;
+                dragging = false;
+                btn.releasePointerCapture(e.pointerId);
+
+                if (hasMoved) {
+                    Utils.savePos('LEGION_FAB_POS', {
+                        left: wrap.style.left,
+                        top: wrap.style.top
+                    });
+                } else {
+                    // ПАТЧ 11.6.6e: единая точка входа — toggleFabMenu() сама
+                    // выбирает якорь (FAB или кнопка в баре города) и
+                    // раскрывает меню в свободную сторону.
+                    UI.toggleFabMenu();
+                }
+            });
+
+            // Закрытие меню при клике снаружи
+            document.addEventListener('pointerdown', (e) => {
+                if (!wrap.contains(e.target)) {
+                    UI.closeFabMenu();
+                }
+            });
+
+            // Закрытие меню при клике по любому пункту (кроме чекбокса)
+            menu.querySelectorAll('.fab-menu-item').forEach(item => {
+                item.addEventListener('click', (e) => {
+                    if (e.target.tagName === 'INPUT' || e.target.closest('input')) return;
+                    UI.closeFabMenu();
+                });
+            });
+
+            // Аккордеон: клик по заголовку секции сворачивает/разворачивает её.
+            // stopPropagation не даёт событию дойти до обработчиков меню и страницы.
+            menu.querySelectorAll('.fab-section-title').forEach(title => {
+                const toggleSection = (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const section = title.parentElement;
+                    if (section) section.classList.toggle('collapsed');
+                };
+                title.addEventListener('click', toggleSection);
+                title.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') toggleSection(e);
+                });
+            });
+        }
+    };
+
+    // ===== src/core/ui/settings.js =====
+    // ============================================================
+    // UI — часть settings.js (v11.7.2.1)
+    // ============================================================
+Object.assign(UI, {
+
         // ⚙️ Служебные настройки аддона: уведомления о версиях, боевой
         // ассистент, подсветка ников аддона и место входа в меню.
         openSettings() {
@@ -5376,6 +5886,7 @@ Object.assign(Utils, UtilsApi);
             }
         },
 
+
         // ------------------------------------------------------------
         // v11.7.2: ЕДИНЫЙ РЕКОРДЕР ХОТКЕЕВ «КАРМАННОГО ГОРОДА»
         //
@@ -5442,6 +5953,7 @@ Object.assign(Utils, UtilsApi);
 
             this._refreshBindLabels();
         },
+
 
         /** Один слот бинда: кнопка, сброс, чтение/запись значения и запись клавиши. */
         _registerBindRecorder(opts) {
@@ -5537,6 +6049,7 @@ Object.assign(Utils, UtilsApi);
             applyLabel();
         },
 
+
         /** Бинды зданий: JSON { [roomId]: combo }, битые данные = пусто. */
         _readRoomBinds() {
             try {
@@ -5554,6 +6067,7 @@ Object.assign(Utils, UtilsApi);
             }
         },
 
+
         _writeRoomBinds(map) {
             try {
                 localStorage.setItem('LEGION_POCKET_CITY_ROOM_BINDS', JSON.stringify(map || {}));
@@ -5563,6 +6077,7 @@ Object.assign(Utils, UtilsApi);
                 return false;
             }
         },
+
 
         /**
          * Снять комбинацию с других слотов, если она уже занята.
@@ -5594,6 +6109,7 @@ Object.assign(Utils, UtilsApi);
             if (changed) this._writeRoomBinds(rooms);
         },
 
+
         /** Обновить подписи всех кнопок-рекордеров открытой модалки. */
         _refreshBindLabels() {
             if (!Array.isArray(this._bindRecorders)) return;
@@ -5602,6 +6118,7 @@ Object.assign(Utils, UtilsApi);
             });
         },
 
+
         /** Снять активную запись хоткея (closeModals / повторное открытие). */
         _stopBindRecording() {
             this._bindRecording = false;
@@ -5609,547 +6126,15 @@ Object.assign(Utils, UtilsApi);
             const cleanup = this._bindCleanup;
             this._bindCleanup = null;
             if (typeof cleanup === 'function') cleanup();
-        },
-        /**
-         * «💛 Благодарность» из футера FAB-меню: титры с никами тех, кто
-         * помог аддону. Разметка — UITemplates.thanksModal(), закрытие
-         * (крестик / Esc / клик по затемнению при наличии) — общий showModal.
-         */
-        openThanks() {
-            return this.showModal(UITemplates.thanksModal(), { compact: true, customClass: 'lg-thanks-modal' });
-        },
-        // 🏰 Карманный город вынесен в modules/pocket-city.js (v11.6.0, этап 3):
-        //    UI.openPocketCity()     -> PocketCity.open()
-        //    UI.openNativeBuilding() -> PocketCity.openNativeBuilding()
-        // ------------------------------------------------------------
-        // ПАТЧ 11.6.5g: единая точка входа в меню аддона.
-        //
-        // Меню открывают двое: круглая FAB (шахта/поход) и нативная
-        // кнопка «Аддон» в баре города (#gu-hud .gu-main). Логика «в какую
-        // сторону раскрывать» живёт здесь, чтобы оба входа вели себя одинаково.
-        // ------------------------------------------------------------
-        toggleFabMenu() {
-            const menu = this._fabMenu
-                || document.getElementById(DOM_IDS.fabMenu)
-                || document.getElementById('legion-fab-menu');
-            if (!menu) return false;
+        }
+    });
 
-            if (menu.classList.contains('open')) {
-                this.closeFabMenu();
-                return false;
-            }
+    // ===== src/core/ui/hud.js =====
+    // ============================================================
+    // UI — часть hud.js (v11.7.2.1)
+    // ============================================================
+Object.assign(UI, {
 
-            const viewportH = window.innerHeight || 800;
-            // У скрытого (display:none) меню scrollHeight равен 0, поэтому
-            // «|| 400» и зажим по высоте окна — как в старом обработчике FAB.
-            const menuHeight = Math.min(menu.scrollHeight || 400, viewportH - 120);
-
-            // ПАТЧ 11.6.6e: снимаем inline-координаты, выставленные в прошлый
-            // раз для нативной кнопки, иначе меню «прилипнет» к краю экрана
-            // и в шахте, где снова работает плавающая FAB.
-            this._resetMenuPosition(menu);
-
-            // ПАТЧ 11.6.6e: в городе вход — кнопка «Аддон» в нижнем баре.
-            // Раньше якорем всегда считалась плавающая FAB, но в городе она
-            // скрыта (display:none), и меню (position:absolute от
-            // .legion-fab-wrap) уезжало в правый нижний угол экрана.
-            const nativeBtn = this._getNativeNavButton();
-            if ((this._navMode === 'native' || nativeBtn) && this._positionMenuAboveButton(menu, nativeBtn)) {
-                menu.classList.remove('open-down');
-                menu.classList.add('open');
-                return true;
-            }
-
-            // Якорь — сама FAB, а когда она скрыта (город) — её обёртка:
-            // wrap сохраняет позицию, выбранную перетаскиванием.
-            let anchorTop = null;
-            const btnRect = this._fabBtn ? this._fabBtn.getBoundingClientRect() : null;
-            if (btnRect && btnRect.height > 0) anchorTop = btnRect.top;
-            if (anchorTop === null && this._fabWrap) anchorTop = this._fabWrap.getBoundingClientRect().top;
-            if (anchorTop === null) anchorTop = viewportH;
-
-            menu.classList.toggle('open-down', anchorTop < menuHeight + 20);
-            menu.classList.add('open');
-            return true;
-        },
-
-        // ПАТЧ 11.6.6e: нативная кнопка «Аддон» в баре города (создаётся в
-        // syncNavButton). Берём только реально отрисованную: бар скрывается
-        // при открытом окне героя/чате на мобиле — тогда единственный вход
-        // в меню остаётся плавающая FAB, и якорем должна быть она.
-        _getNativeNavButton() {
-            // ПАТЧ 11.7.2: кнопок в документе может быть несколько — игра
-            // пересобирает #gu-hud, а старый узел остаётся в DOM скрытым.
-            // Берём только реально отрисованную кнопку в видимом баре.
-            const buttons = document.querySelectorAll('.lgu-nav-btn');
-            for (const btn of buttons) {
-                if (btn.getClientRects().length === 0) continue;
-                const bar = btn.closest('#gu-hud .gu-main') || btn.parentElement;
-                if (bar && bar.getClientRects().length > 0) return btn;
-            }
-            return null;
-        },
-
-        // ============================================================
-        // ПАТЧ 11.7.2: ЕДИНЫЙ КОНТРОЛЛЕР ВХОДА В МЕНЮ АДДОНА
-        //
-        // Входов в меню два:
-        //   • плавающая FAB (.${DOM_IDS.fabWrap}) — шахта, поход, город
-        //     с выключенным тумблером или скрытым баром;
-        //   • кнопка «Аддон» в нижнем баре города (.lgu-nav-btn).
-        //
-        // Раньше каждый вход управлял только собой, поэтому при переходах
-        // (Карманный Город -> Аукцион и другие здания) и при пересборке
-        // игрового HUD в DOM могли остаться несколько FAB: от предыдущего
-        // запуска скрипта (другой RAND_ID) или от гонки boot(). Теперь
-        // монтирование идемпотентно: перед показом FAB всегда проверяется
-        // видимость встроенной кнопки «Аддон», а лишние экземпляры
-        // вычищаются из DOM.
-        // ============================================================
-
-        /**
-         * Все обёртки FAB в документе, включая экземпляры прошлых запусков.
-         * DOM_IDS.fabWrap содержит случайный RAND_ID, поэтому ищем ещё и по
-         * стабильному суффиксу id/класса «-fab-wrap» (например, x-abcd-fab-wrap).
-         * @returns {HTMLElement[]} только верхние обёртки, без вложенных
-         */
-        _fabWraps() {
-            const nodes = new Set();
-            const add = (sel) => {
-                try { document.querySelectorAll(sel).forEach(el => nodes.add(el)); } catch (e) {}
-            };
-            add(`.${DOM_IDS.fabWrap}`);
-            add(`#${DOM_IDS.fabWrap}`);
-            add('[id$="-fab-wrap"]');
-            add('[class*="-fab-wrap"]');
-
-            const list = Array.from(nodes);
-            // Если селектор зацепил вложенный узел, удалять нужно верхнюю
-            // обёртку: иначе останется пустой контейнер с тем же суффиксом.
-            return list.filter(el => !list.some(other => other !== el && other.contains(el)));
-        },
-
-        /**
-         * Оставляет ровно один экземпляр FAB и перепривязывает ссылки
-         * this._fabWrap / _fabBtn / _fabMenu к живым узлам DOM.
-         * @param {HTMLElement|null} keep обёртка, которую нужно сохранить
-         * @returns {HTMLElement|null} каноническая обёртка
-         */
-        pruneFabDuplicates(keep = null) {
-            const wraps = this._fabWraps();
-            if (!wraps.length) {
-                this._fabWrap = this._fabBtn = this._fabMenu = null;
-                return null;
-            }
-
-            let canonical = (keep && wraps.includes(keep)) ? keep : null;
-            if (!canonical && this._fabWrap && wraps.includes(this._fabWrap)) canonical = this._fabWrap;
-            if (!canonical) {
-                // Предпочитаем экземпляр текущего запуска (с нашим RAND_ID).
-                canonical = wraps.find(el => el.id === DOM_IDS.fabWrap || el.classList.contains(DOM_IDS.fabWrap)) || wraps[0];
-            }
-
-            wraps.forEach(el => {
-                if (el === canonical) return;
-                try { el.remove(); } catch (e) {}
-            });
-
-            this._fabWrap = canonical;
-            this._fabBtn = canonical.querySelector(`#${DOM_IDS.fabBtn}`)
-                || canonical.querySelector(`.${DOM_IDS.fabBtn}`)
-                || canonical.querySelector('.legion-fab-btn');
-            this._fabMenu = canonical.querySelector(`#${DOM_IDS.fabMenu}`)
-                || canonical.querySelector(`.${DOM_IDS.fabMenu}`)
-                || canonical.querySelector('.legion-fab-menu');
-            return canonical;
-        },
-
-        /** Полностью убирает все обёртки FAB (перед повторным монтированием). */
-        removeAllFabs() {
-            this._fabWraps().forEach(el => {
-                try { el.remove(); } catch (e) {}
-            });
-            this._fabWrap = this._fabBtn = this._fabMenu = null;
-        },
-
-        /** Виден ли сейчас вход «Аддон» в нижнем баре города. */
-        hasVisibleNativeNav() {
-            const btn = this._getNativeNavButton();
-            if (!btn) return false;
-            const bar = btn.closest('#gu-hud .gu-main') || btn.parentElement;
-            return !!bar && bar.getClientRects().length > 0;
-        },
-
-        /**
-         * Показ/скрытие FAB по живому узлу (ссылка могла устареть после
-         * пересборки игрового DOM). Возвращает false, если кнопки нет.
-         */
-        _setFabVisible(visible) {
-            let btn = (this._fabBtn && this._fabBtn.isConnected) ? this._fabBtn : null;
-            if (!btn && this._fabWrap && this._fabWrap.isConnected) {
-                btn = this._fabWrap.querySelector(`#${DOM_IDS.fabBtn}`)
-                    || this._fabWrap.querySelector(`.${DOM_IDS.fabBtn}`)
-                    || this._fabWrap.querySelector('.legion-fab-btn');
-            }
-            if (!btn) return false;
-            this._fabBtn = btn;
-            btn.style.display = visible ? 'flex' : 'none';
-            return true;
-        },
-
-        /**
-         * Идемпотентное монтирование FAB. main.js передаёт готовую обёртку
-         * (единственное место, где создаётся разметка), а метод:
-         *   1) вычищает дубли прошлых запусков, оставляя переданную обёртку;
-         *   2) если видна встроенная кнопка «Аддон» — FAB скрывается,
-         *      режим сразу переключается на 'native';
-         *   3) иначе FAB показывается, режим 'fab'.
-         * Повторный вызов не создаёт второй экземпляр и не плодит обработчики.
-         *
-         * @param {HTMLElement} wrap вновь созданная обёртка FAB
-         * @returns {{wrap: HTMLElement, mode: 'fab'|'native'}|null}
-         */
-        mountFab(wrap) {
-            if (!wrap || !wrap.isConnected) return null;
-
-            const canonical = this.pruneFabDuplicates(wrap) || wrap;
-            const btn = canonical.querySelector(`#${DOM_IDS.fabBtn}`)
-                || canonical.querySelector(`.${DOM_IDS.fabBtn}`)
-                || canonical.querySelector('.legion-fab-btn');
-            if (!btn) return null;
-
-            this._fabWrap = canonical;
-            this._fabBtn = btn;
-            this._fabMenu = canonical.querySelector(`#${DOM_IDS.fabMenu}`)
-                || canonical.querySelector(`.${DOM_IDS.fabMenu}`)
-                || canonical.querySelector('.legion-fab-menu');
-
-            // Встроенная городская кнопка «Аддон» важнее: пока она на экране,
-            // плавающий экземпляр не показываем — иначе два входа подряд.
-            if (this.hasVisibleNativeNav()) {
-                this._setFabVisible(false);
-                this._navMode = 'native';
-                return { wrap: canonical, mode: 'native' };
-            }
-
-            this._setFabVisible(true);
-            this._navMode = 'fab';
-            return { wrap: canonical, mode: 'fab' };
-        },
-
-        // ПАТЧ 11.6.6e: меню — ребёнок .legion-fab-wrap (position:fixed в
-        // правом нижнем углу), поэтому position:absolute + right/bottom
-        // привязывали его к углу экрана, а не к кнопке. Прибиваем меню к
-        // нативной кнопке через position:fixed с координатами окна.
-        _positionMenuAboveButton(menu, btn) {
-            if (!menu || !btn) return false;
-            const rect = btn.getBoundingClientRect();
-            if (!rect || rect.width <= 0 || rect.height <= 0) return false;
-
-            const viewportW = window.innerWidth || 1000;
-            const viewportH = window.innerHeight || 800;
-            // У скрытого (display:none) меню offsetWidth/scrollHeight равны 0 —
-            // берём значения из CSS: min-width 220px, запас по высоте «|| 400».
-            const menuWidth = menu.offsetWidth || 220;
-            const menuHeight = Math.min(menu.scrollHeight || 400, viewportH - 120);
-
-            // По горизонтали центрируем меню над кнопкой и зажимаем в окно,
-            // чтобы у правого края оно не обрезалось.
-            let left = rect.left + rect.width / 2 - menuWidth / 2;
-            left = Math.max(8, Math.min(left, viewportW - menuWidth - 8));
-
-            menu.style.position = 'fixed';
-            menu.style.right = 'auto';
-            menu.style.left = left + 'px';
-
-            if (rect.top >= menuHeight + 20) {
-                // Место есть — раскрываем над кнопкой:
-                // bottom = высота окна − верх кнопки + отступ 10px.
-                menu.style.top = 'auto';
-                menu.style.bottom = (viewportH - rect.top + 10) + 'px';
-            } else {
-                // Места сверху мало (мобильный ландшафт) — раскрываем вниз,
-                // но не выпускаем меню за нижнюю границу окна.
-                menu.style.bottom = 'auto';
-                menu.style.top = Math.max(8, Math.min(rect.bottom + 10, viewportH - menuHeight - 8)) + 'px';
-            }
-            return true;
-        },
-
-        // ПАТЧ 11.6.6e: сбрасываем inline-координаты нативной кнопки, чтобы
-        // меню снова подчинялось стилям .legion-fab-menu (absolute от wrap).
-        _resetMenuPosition(menu) {
-            if (!menu) return;
-            ['position', 'left', 'right', 'top', 'bottom'].forEach(prop => {
-                menu.style.removeProperty(prop);
-            });
-        },
-
-        closeFabMenu() {
-            const menu = this._fabMenu
-                || document.getElementById(DOM_IDS.fabMenu)
-                || document.getElementById('legion-fab-menu');
-            if (!menu) return;
-            menu.classList.remove('open');
-            menu.classList.remove('open-down');
-            // ПАТЧ 11.6.6e: иначе следующее открытие из FAB унаследует
-            // координаты нативной кнопки.
-            this._resetMenuPosition(menu);
-        },
-
-        // Кнопка «Аддон» для нативного бара игры. Классы .gu-b/.gu-bi/.gu-bl
-        // родные (site/style.css игры), поэтому размер кружка, шрифт подписи
-        // и подсветку берём у нативного худа — свой CSS почти не нужен.
-        createNativeNavButton() {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'gu-b lgu-nav-btn';
-            btn.setAttribute('data-gu', 'lgu-menu');
-            btn.title = 'Меню аддона Legion';
-            btn.setAttribute('aria-label', 'Меню аддона Legion');
-            btn.innerHTML = `
-                <span class="gu-bi" style="box-shadow: 0 0 0 1.5px #caa55c;">
-                    <span style="font-size: 26px; line-height: 1;">🐱</span>
-                </span>
-                <span class="gu-bl" style="color: #ffcf6a;">Аддон</span>
-            `;
-            // pointerdown гасим: setupFab закрывает меню «кликом снаружи»
-            // именно на pointerdown, иначе повторный клик по кнопке закрывал
-            // бы меню и тут же открывал его снова.
-            btn.addEventListener('pointerdown', (e) => e.stopPropagation());
-            btn.addEventListener('click', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                this.toggleFabMenu();
-            });
-            return btn;
-        },
-
-        // ПАТЧ 11.6.5h.1: включён ли вход в меню через нижний бар игры.
-        // Источник правды — localStorage, но его чтение может быть недоступно
-        // (приватный режим, ограничения песочницы), поэтому выбор дублируется
-        // в памяти (_nativeFabDisabled): тумблер работает до перезагрузки даже
-        // без хранилища, а «мусорное» значение в нём трактуется как «включено».
-        _nativeFabEnabled() {
-            // Settings.get() при недоступном хранилище вернёт дефолт, поэтому
-            // запрет из памяти (_nativeFabDisabled) проверяем первым.
-            return Settings.get('nativeFab') && this._nativeFabDisabled !== true;
-        },
-
-        // ПАТЧ 11.6.6g: открыта ли Шахта.
-        //
-        // Шахта в игре — не вкладка, а полноэкранный оверлей `.mn` (mine.js
-        // вешает на body `mn-on`), который лежит ПОВЕРХ «Города». Класс
-        // html.gu-city при этом не снимается, поэтому по классам <html> мы
-        // по-прежнему «в городе» — и нативная кнопка «Аддон» вместе с баром
-        // уезжает под оверлей. Ловим шахту по body.mn-on; запасная проверка —
-        // реально отрисованный `.mn` (на случай, если класс не сняли после
-        // выхода или оверлей остался висеть в DOM).
-        isInMine() {
-            if (document.body && document.body.classList.contains('mn-on')) return true;
-            const mine = document.querySelector('.mn');
-            return !!mine && mine.getClientRects().length > 0;
-        },
-
-        // Умное переключение входа в меню:
-        //   Город       — есть нативный бар: наша кнопка встаёт первой, FAB прячем;
-        //   Шахта/Поход — бара нет: возвращаем плавающую FAB.
-        // #gu-hud игра создаёт один раз и после выхода из города оставляет в DOM
-        // (скрывая через html.gu-city), поэтому наличия бара ещё не достаточно.
-        // ПАТЧ 11.6.6g: шахту (оверлей .mn поверх города, html.gu-city остаётся)
-        // проверяем ОТДЕЛЬНО и раньше тумблера — см. первую ветку метода.
-        syncNavButton() {
-            // ПАТЧ 11.7.2: перед любым решением о показе FAB приводим DOM
-            // к инварианту «ровно один экземпляр». Это убирает дубли от
-            // второго запуска скрипта/прошлого RAND_ID, в том числе если
-            // FAB оказалась поверх встроенной кнопки «Аддон».
-            this.pruneFabDuplicates();
-
-            // ПАТЧ 11.6.6g: в шахте бара игры не видно (он под оверлеем `.mn`),
-            // поэтому единственный вход в аддон — плавающая FAB. Ветка стоит
-            // ДО проверки тумблера: при включённом «📌 Кнопка аддона в нижнем
-            // меню игры» нативная кнопка создаётся в баре города, но в шахте
-            // она недоступна и должна быть убрана из DOM.
-            if (this.isInMine()) {
-                document.querySelectorAll('.lgu-nav-btn').forEach(el => el.remove());
-                this._setFabVisible(true);
-                if (this._navMode !== 'fab') {
-                    // Меню нужно гасить только при переходе из города: там оно
-                    // привязано координатами к нативной кнопке (position:fixed),
-                    // и в шахте эти координаты уже неактуальны. На первом
-                    // вызове (_navMode === '') закрывать нечего.
-                    const fromNative = this._navMode === 'native';
-                    this._navMode = 'fab';
-                    if (fromNative) this.closeFabMenu();
-                }
-                this._navRetries = 0;
-                return false;
-            }
-
-            // ПАТЧ 11.6.5h: тумблер «📌 Кнопка аддона в нижнем меню игры».
-            // Выключен — нативную кнопку не создаём (и убираем уже созданную),
-            // а FAB остаётся плавающей в правом нижнем углу даже в городе.
-            // Состояние читает _nativeFabEnabled() (localStorage + дубль в
-            // памяти), см. ПАТЧ 11.6.5h.1.
-            if (!this._nativeFabEnabled()) {
-                // 1. Удаляем нативную кнопку из бара игры, если она есть.
-                document.querySelectorAll('.lgu-nav-btn').forEach(el => el.remove());
-                // 2. Возвращаем плавающую FAB (её мог спрятать нативный режим).
-                this._setFabVisible(true);
-                this._navMode = 'fab';
-                this._navRetries = 0;
-                return false;
-            }
-
-            const bar = document.querySelector('#gu-hud .gu-main');
-            const inCity = !!bar && document.documentElement.classList.contains('gu-city');
-
-            if (inCity) {
-                this._navRetries = 0;
-
-                // ПАТЧ 11.7.2: один «Аддон» на актуальный бар. После
-                // пересборки #gu-hud (например, при открытии Аукциона из
-                // Карманного Города) в DOM могут остаться кнопки старого
-                // бара — удаляем их, оставляя единственную актуальную.
-                const buttons = Array.from(document.querySelectorAll('.lgu-nav-btn'));
-                const current = buttons.find(el => el.parentElement === bar) || null;
-                buttons.forEach(el => {
-                    if (el === current) return;
-                    try { el.remove(); } catch (e) {}
-                });
-                if (!current) {
-                    bar.prepend(this.createNativeNavButton());
-                }
-
-                if (this._navMode !== 'native') {
-                    this._navMode = 'native';
-                    // Меню, открытое в шахте, не должно висеть в городе без FAB.
-                    this.closeFabMenu();
-                }
-                // Бар бывает скрыт (открыто окно героя, чат на мобиле) —
-                // тогда FAB оставляем, иначе в меню аддона было бы не попасть.
-                // ПАТЧ 11.7.2: смотрим именно на видимость встроенной кнопки
-                // «Аддон»: пока она на экране, плавающий дубль не показываем.
-                this._setFabVisible(!this.hasVisibleNativeNav());
-                return true;
-            }
-
-            // Не город: активный вход — плавающая FAB. Оставшиеся в скрытом
-            // баре кнопки «Аддон» больше не нужны (актуальная создастся при
-            // возвращении в город) и не должны дублировать FAB.
-            document.querySelectorAll('.lgu-nav-btn').forEach(el => el.remove());
-            this._navMode = 'fab';
-            this._setFabVisible(true);
-
-            // HUD игра создаёт лениво (guRender -> guHud, до ~2 с после входа
-            // в город). Пока бара нет, но город уже включён — добиваем парой
-            // отложенных проверок, чтобы FAB не висела поверх нативного бара.
-            if (!bar && document.documentElement.classList.contains('gu-city')) {
-                this._scheduleNavRetry();
-            }
-            return false;
-        },
-
-        // До шести повторов по 400 мс: ждём появления #gu-hud после входа
-        // в город (см. syncNavButton).
-        _scheduleNavRetry() {
-            if (this._navRetryTimer || this._navRetries >= 6) return;
-            this._navRetries += 1;
-            this._navRetryTimer = setTimeout(() => {
-                this._navRetryTimer = null;
-                this.syncNavButton();
-            }, 400);
-        },
-
-        setupFab(wrap, btn, menu) {
-            // ПАТЧ 11.6.5g: ссылки нужны toggleFabMenu()/syncNavButton() —
-            // меню одно, а входов в него два (FAB и кнопка в баре города).
-            this._fabWrap = wrap;
-            this._fabBtn = btn;
-            this._fabMenu = menu;
-            let dragging = false, startX = 0, startY = 0, offX = 0, offY = 0, hasMoved = false;
-
-            btn.addEventListener('pointerdown', (e) => {
-                dragging = true;
-                hasMoved = false;
-                startX = e.clientX;
-                startY = e.clientY;
-                btn.setPointerCapture(e.pointerId);
-
-                const r = wrap.getBoundingClientRect();
-                offX = e.clientX - r.left;
-                offY = e.clientY - r.top;
-            });
-
-            btn.addEventListener('pointermove', (e) => {
-                if (!dragging) return;
-                if (!hasMoved && Math.hypot(e.clientX - startX, e.clientY - startY) > 5) {
-                    hasMoved = true;
-                }
-                if (hasMoved) {
-                    // Ограничиваем координаты рамками окна: иначе FAB можно утащить
-                    // за пределы экрана и потерять (позиция ещё и сохраняется).
-                    const clamped = Utils.clampPosition(
-                        wrap,
-                        { left: e.clientX - offX, top: e.clientY - offY },
-                        { width: 50, height: 50 }
-                    );
-                    if (!clamped) return;
-                    wrap.style.left = `${clamped.left}px`;
-                    wrap.style.top = `${clamped.top}px`;
-                    wrap.style.right = 'auto';
-                    wrap.style.bottom = 'auto';
-                }
-            });
-
-            btn.addEventListener('pointerup', (e) => {
-                if (!dragging) return;
-                dragging = false;
-                btn.releasePointerCapture(e.pointerId);
-
-                if (hasMoved) {
-                    Utils.savePos('LEGION_FAB_POS', {
-                        left: wrap.style.left,
-                        top: wrap.style.top
-                    });
-                } else {
-                    // ПАТЧ 11.6.6e: единая точка входа — toggleFabMenu() сама
-                    // выбирает якорь (FAB или кнопка в баре города) и
-                    // раскрывает меню в свободную сторону.
-                    UI.toggleFabMenu();
-                }
-            });
-
-            // Закрытие меню при клике снаружи
-            document.addEventListener('pointerdown', (e) => {
-                if (!wrap.contains(e.target)) {
-                    UI.closeFabMenu();
-                }
-            });
-
-            // Закрытие меню при клике по любому пункту (кроме чекбокса)
-            menu.querySelectorAll('.fab-menu-item').forEach(item => {
-                item.addEventListener('click', (e) => {
-                    if (e.target.tagName === 'INPUT' || e.target.closest('input')) return;
-                    UI.closeFabMenu();
-                });
-            });
-
-            // Аккордеон: клик по заголовку секции сворачивает/разворачивает её.
-            // stopPropagation не даёт событию дойти до обработчиков меню и страницы.
-            menu.querySelectorAll('.fab-section-title').forEach(title => {
-                const toggleSection = (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const section = title.parentElement;
-                    if (section) section.classList.toggle('collapsed');
-                };
-                title.addEventListener('click', toggleSection);
-                title.addEventListener('keydown', (e) => {
-                    if (e.key === 'Enter' || e.key === ' ') toggleSection(e);
-                });
-            });
-        },
 
         // Текущая локация героя для HUD «👤 Профиль»: { text, color }.
         //   Шахта — по разметке нативного модуля (.mn-world/.mn-screen) либо по URL;
@@ -6174,6 +6159,7 @@ Object.assign(Utils, UtilsApi);
             return { text: '🏙️ Город', color: '#8fd3ff' };
         },
 
+
         // Опыт внутри уровня: { xp, xpNext }.
         // Игра отдаёт готовые поля xpInLevel / xpToNext (docs/API.md, GET /api/me).
         // В старых снимках их нет — считаем от абсолютных порогов, как это делает
@@ -6192,6 +6178,7 @@ Object.assign(Utils, UtilsApi);
                 : Math.max(1, (Number(needRaw) || 0) - (own ? 0 : prevXp));
             return { xp, xpNext };
         },
+
 
         // ------------------------------------------------------------
         // HUD профиля: настройки блоков, баффы и статус героя.
@@ -6217,6 +6204,7 @@ Object.assign(Utils, UtilsApi);
             return defaults;
         },
 
+
         /**
          * v11.7.2: подпись длительности для таймера HP (hero.hpFullIn — мс).
          * Формат игры: часы/минуты, на последней минуте — секунды.
@@ -6233,6 +6221,7 @@ Object.assign(Utils, UtilsApi);
             return `${Math.max(1, Math.ceil(left / 1000))}с`;
         },
 
+
         /**
          * Актуальный снимок героя для HUD. Если живой канал только что
          * присылал `me`, его снимок свежее G.ME (и доступен даже в песочнице,
@@ -6246,6 +6235,7 @@ Object.assign(Utils, UtilsApi);
             }
             return gmHero || live || null;
         },
+
 
         /**
          * HP героя для шаблона: now / max / процент / таймер восстановления.
@@ -6271,6 +6261,7 @@ Object.assign(Utils, UtilsApi);
                     : ''
             };
         },
+
 
         /**
          * Активность героя.
@@ -6318,6 +6309,7 @@ Object.assign(Utils, UtilsApi);
             return { text: '🌿 Свободен', color: '#9aa4b2' };
         },
 
+
         /**
          * Вторичные характеристики hero.xs (docs/API.md). Нули не показываем:
          * игроку важен только реальный вклад. Иконки — визуальные маркеры.
@@ -6343,12 +6335,14 @@ Object.assign(Utils, UtilsApi);
             return out;
         },
 
+
         // Остаток времени баффа строкой: минуты, а в последнюю минуту — секунды,
         // иначе подпись «1м» висела бы до самого исчезновения эффекта.
         _hudTimeLeft(ms) {
             if (ms <= 60000) return `${Math.max(1, Math.ceil(ms / 1000))}с`;
             return `${Math.ceil(ms / 60000)}м`;
         },
+
 
         // Активные эффекты героя: сытость (eatUntil) и свиток (scrollUntil).
         // Оба поля — метки времени окончания действия в мс (см. клиент игры:
@@ -6365,6 +6359,7 @@ Object.assign(Utils, UtilsApi);
             add(hero.scrollUntil, '📜', 'Свиток');
             return out;
         },
+
 
         // Статус героя для бейджа в шапке HUD (docs/API.md, раздел «Герой»):
         //   мёртв   — hpNow <= 0 либо активен таймер deadUntil;
@@ -6385,6 +6380,7 @@ Object.assign(Utils, UtilsApi);
             return null;
         },
 
+
         // Подпись состояния HUD: по ней интервал в togglePlayerHud() понимает,
         // что набор баффов/статус изменился и карточку нужно перерисовать.
         _hudSignature(hero) {
@@ -6399,6 +6395,7 @@ Object.assign(Utils, UtilsApi);
                 dead
             ].join('|');
         },
+
 
         renderPlayerHudContent(hud, hero) {
             if (!hud) return;
@@ -6522,6 +6519,7 @@ Object.assign(Utils, UtilsApi);
             });
         },
 
+
         /**
          * v11.7.2: нативная почта игры для кнопки «✉️ Почта» в профиле.
          *
@@ -6576,6 +6574,7 @@ Object.assign(Utils, UtilsApi);
             return false;
         },
 
+
         setupPlayerHudDrag(hud) {
             let dragging = false, offX = 0, offY = 0;
             hud.addEventListener('pointerdown', (e) => {
@@ -6610,6 +6609,7 @@ Object.assign(Utils, UtilsApi);
                 });
             });
         },
+
 
         async togglePlayerHud() {
             let hud = document.getElementById(DOM_IDS.playerHud) || document.getElementById('legion-player-hud');
@@ -6701,6 +6701,7 @@ Object.assign(Utils, UtilsApi);
             }
         },
 
+
         /* ------------------------------------------------------------
          * v11.7.2: ЖИВОЕ ОБНОВЛЕНИЕ ПРОФИЛЯ + ПОДПИСКА НА LGLiveLink
          *
@@ -6732,6 +6733,7 @@ Object.assign(Utils, UtilsApi);
             }
             this._updatePlayerHudValues(hud, hero);
         },
+
 
         /**
          * Точечное обновление значений без перерисовки innerHTML:
@@ -6823,7 +6825,24 @@ Object.assign(Utils, UtilsApi);
                     }
                 });
             }
-        },
+        }
+    });
+
+    // ===== src/core/ui/live.js =====
+    // ============================================================
+    // UI — часть live.js (v11.7.2.1)
+    // ============================================================
+Object.assign(UI, {
+
+        // v11.7.2: момент последнего события `me` LGLiveLink. Пока снимок
+        // свежий, HUD предпочитает его G.ME (тот может отставать или быть
+        // недоступен в песочнице).
+        _heroLiveSeenAt: 0,
+
+        _heroLiveUnsubscribe: null,
+
+        _heroLiveDead: false,
+
 
         /** Мгновенное событие `me` живого канала: обновляем __lgHero и HUD. */
         _onHeroLiveUpdate(hero) {
@@ -6843,6 +6862,7 @@ Object.assign(Utils, UtilsApi);
             this._refreshPlayerHud(hud, merged);
         },
 
+
         /**
          * Подписаться на `me` через единый LiveLinkBridge.
          * Возвращает true, если мост уже стоит (или поставлен сразу).
@@ -6856,6 +6876,7 @@ Object.assign(Utils, UtilsApi);
             return LiveLinkBridge.init();
         },
 
+
         /** Снять подписку на LGLiveLink (shutdown при перезапуске скрипта). */
         _unhookHeroLiveLink() {
             if (this._heroLiveUnsubscribe) {
@@ -6864,7 +6885,7 @@ Object.assign(Utils, UtilsApi);
             }
             this._heroLiveDead = true;
         }
-    };
+    });
 
     // ===== src/modules/build-sim.js =====
     // ============================================================
@@ -10597,7 +10618,7 @@ Object.assign(Utils, UtilsApi);
         }
     };
 
-    // ===== src/modules/auction.js =====
+    // ===== src/modules/auction/market.js =====
     // ============================================================
     // 5. МОДУЛЬ: СКАНЕР АУКЦИОНА
     //
@@ -10610,40 +10631,55 @@ Object.assign(Utils, UtilsApi);
     // v11.6.2d: медианы отдаются наружу через Auction.getMedian(id) — ими
     // пользуется Планировщик героя (цены звёзд и сфер заточки в калькуляторе).
     // ============================================================
-    const Auction = {
+    // v11.7.2.1: декомпозиция — базовый объект. Части дополняют его
+    // через Object.assign в файлах того же каталога.
+const Auction = {
+
         cityStockMap: new Map(),
+
         cityStockLoaded: false,
+
         cityStockLoading: null,
+
 
         // 11.5.5: уровень героя и порог торговли (hero.tml — минимальный
         // уровень, с которого сервер разрешает покупку/обмен у игроков).
         // Пока /api/me не ответил, считаем, что ограничений нет.
         myLevel: 1,
+
         tradeMinLevel: 0,
+
 
         // 11.5.5: пагинация витрины вместо жёсткого среза в 100 строк.
         // currentPage — индекс страницы с нуля, pageSize — строк на страницу.
         currentPage: 0,
+
         pageSize: 50,
+
 
         // 11.5.5: оповещения о выгодных лотах. alertThreshold — минимальная
         // скидка в процентах, при которой показываем тост и играем сигнал.
         alertThreshold: 50,
+
         // 11.6.2c.3: минимальная «Выгода» (в % от медианы сети, если она есть),
         // при которой лот проходит фильтр «Только выгодные». Раньше порог был
         // жёстко зашит числом 10 в update().
         dealFilterMin: 10,
+
         // Звук можно выключить чекбоксом «Звук» в фильтрах; выбор живёт в
         // localStorage. Чтение обёрнуто в try: в приватном режиме/при
         // запрете хранилища getItem бросает исключение и ронял бы модуль.
         alertSoundEnabled: Settings.get('auctionSound'),
+
 
         // 11.5.5: «Мои лоты» и «Избранное». favorites — Set id ПРЕДМЕТОВ
         // (в processed поле id — это id предмета, id лота живёт в lotId):
         // звезда стоит рядом с названием, история цен и фильтры тоже по
         // предмету. Список хранится в localStorage как JSON-массив.
         showMyLotsOnly: false,
+
         myNick: '',
+
         favorites: (() => {
             try {
                 const arr = JSON.parse(localStorage.getItem('LEGION_AUC_FAVS') || '[]');
@@ -10653,11 +10689,14 @@ Object.assign(Utils, UtilsApi);
                 return new Set();
             }
         })(),
+
         showFavoritesOnly: false,
+
 
         // Конфиг аукциона канала из /api/auction (feePct/feeMin/com/maxLots/hours).
         // Нужен справке (showInfo), чтобы не показывать чужие числа.
         cfg: null,
+
 
         // 11.6.2c.1: статистика цен на нашем сервере (legion.ctrlfree.host).
         // marketMedians — { id: медиана } из GET /market/medians, только для
@@ -10666,28 +10705,40 @@ Object.assign(Utils, UtilsApi);
         //   отправленные в POST /market/scan. Копится между открытиями
         //   витрины, поэтому пачка содержит несколько снимков цен.
         marketMedians: {},
+
         // 11.6.2c.2: справочник предметов из последнего GET /api/auction —
         // нужен строкам тултипов, чтобы узнать название предмета по id.
         lastItemsMap: null,
+
         marketScanBuffer: [],
+
         marketScanSentAt: 0,
+
         marketScanPending: false,
+
         // Троттлинг отправки (ТЗ 11.6.2c.1: раз в 5 минут) и пределы, которые
         // ждёт сервер (см. MARKET_LIMITS в server/db.js).
         MARKET_SYNC_MS: 5 * 60 * 1000,
+
         MARKET_MAX_BATCH: 500,
+
         MARKET_MAX_IDS: 200,
+
         MARKET_TIMEOUT: 12000,
+
         MARKET_WAIT_MS: 1200,
+
         // 11.6.5a: как часто можно перезапрашивать медиану для одного
         // предмета из подсказки. Тултип проверяется на каждую мутацию DOM,
         // поэтому без троттлинга один и тот же id уходил бы в /market/medians
         // по нескольку раз в секунду.
         TIP_MEDIAN_RETRY_MS: 2 * 60 * 1000,
+
         // 11.6.5a.2: инлайн-стиль строки медианы для HTML-хука. Инлайн, а не
         // класс из styles.js, потому что строка рождается внутри строки
         // разметки игры и должна переживать её перерисовки без наших правок.
         TIP_MEDIAN_LINE_STYLE: 'margin-top:6px;padding-top:4px;border-top:1px dashed rgba(255,255,255,0.2);font-size:12px;color:#ffd700;font-weight:600;display:flex;align-items:center;gap:4px;',
+
 
         // 11.6.2c.4: полное сканирование витрины (кнопка «📡 Сканировать весь
         // аукцион»). Отметка о последнем скане живёт в localStorage, чтобы
@@ -10695,28 +10746,46 @@ Object.assign(Utils, UtilsApi);
         // предохранитель «не заваливать сервер»: сервер принимает 500 записей
         // за POST (MARKET_LIMITS.maxLotsPerScan), поэтому снимок уходит пачками.
         FULL_SCAN_KEY: 'lgFullScanAt',
+
         FULL_SCAN_COOLDOWN_MS: 5 * 60 * 1000,
+
         FULL_SCAN_MAX_LOTS: 5000,
+
         FULL_SCAN_MAX_PAGES: 25,
+
         fullScanPending: false,
+
         _fullScanTimer: null,
+
 
         // 11.7.2.1: хуки генераторов карточек предметов и их таймеры.
         // Каждый хук живёт со своим флагом и ссылкой на нашу обёртку:
         // destroy() снимает только то, что реально поставил этот инстанс
         // (identity-check), и не затирает чужой/новый хук после перезапуска.
         _cardHtmlHooked: false,
+
         _itemBodyHooked: false,
+
         _cardTipHooked: false,
+
         _hookedCardHtml: null,
+
         _hookedItemBody: null,
+
         _hookedCardTip: null,
+
         _origCardHtml: null,
+
         _origItemBody: null,
+
         _origCardTip: null,
+
         _cardHtmlTimer: null,
+
         _itemBodyTimer: null,
+
         _tipObserver: null,
+
 
         // Базовая ценность (v) по редкости — фолбэк, если сервер не прислал
         // items[id].v (ивентовые и новые предметы). Значения из game-data.js
@@ -10729,12 +10798,14 @@ Object.assign(Utils, UtilsApi);
             legendary: 200000
         },
 
+
         init() {
             (document.getElementById(DOM_IDS.btnAuctionScan) || document.getElementById('btn-auction-scan'))?.addEventListener('click', () => this.open());
             // 11.6.2c.2: дописываем «Медиана рынка» в нативные тултипы предметов
             // (экипировка/сумка героя и окно инвентаря).
             this.initItemTips();
         },
+
 
         // Загрузка ассортимента и официальных цен магазинов города (/api/city/stock)
         async fetchCityStock() {
@@ -10799,6 +10870,7 @@ Object.assign(Utils, UtilsApi);
             return this.cityStockLoading;
         },
 
+
         /* ---------------------------------------------------------- */
         /* 11.6.2c.1: сканер цен и медианы нашего сервера              */
         /* ---------------------------------------------------------- */
@@ -10826,6 +10898,7 @@ Object.assign(Utils, UtilsApi);
             return { base: String(base).replace(/\/+$/, ''), key };
         },
 
+
         /**
          * Запрос к /market/* нашего сервера.
          *
@@ -10851,6 +10924,7 @@ Object.assign(Utils, UtilsApi);
             });
         },
 
+
         /**
          * Один лот витрины -> наблюдение { id, price } для /market/scan.
          *
@@ -10874,6 +10948,7 @@ Object.assign(Utils, UtilsApi);
             const qty = Math.max(1, Number(lot && lot.n) || 1);
             return { id, price: Math.max(1, Math.round(total / qty)) };
         },
+
 
         /**
          * Снимок витрины -> наблюдения цен для POST /market/scan.
@@ -10908,6 +10983,7 @@ Object.assign(Utils, UtilsApi);
             return ids;
         },
 
+
         /**
          * Отправка накопленных наблюдений в POST /market/scan.
          *
@@ -10933,6 +11009,7 @@ Object.assign(Utils, UtilsApi);
                 .catch((e) => { dbg('[AUCTION] Отправка цен не удалась:', e); })
                 .finally(() => { this.marketScanPending = false; });
         },
+
 
         /**
          * GET /market/medians?ids=… — медианы по всем игрокам с аддоном.
@@ -10973,6 +11050,7 @@ Object.assign(Utils, UtilsApi);
             this.marketMedians = next;
         },
 
+
         /**
          * Синхронизация статистики по снимку витрины (v11.6.2c.1):
          *   1) собираем наблюдения цен и раз в 5 минут шлём пачку на сервер;
@@ -10997,6 +11075,7 @@ Object.assign(Utils, UtilsApi);
             ]);
         },
 
+
         /* ---------------------------------------------------------- */
         /* 11.6.2c.4: полное сканирование витрины                     */
         /* ---------------------------------------------------------- */
@@ -11015,6 +11094,7 @@ Object.assign(Utils, UtilsApi);
             }
         },
 
+
         /** Остаток кулдауна в мс (0 — сканировать можно). */
         getFullScanCooldownLeft() {
             const at = this.getFullScanAt();
@@ -11023,11 +11103,13 @@ Object.assign(Utils, UtilsApi);
             return left > 0 ? left : 0;
         },
 
+
         /** Отметка кулдауна; при запрете хранилища молча пропускаем. */
         markFullScanDone() {
             try { localStorage.setItem(this.FULL_SCAN_KEY, String(Date.now())); }
             catch (e) { dbg('[AUCTION] не удалось сохранить отметку полного скана:', e); }
         },
+
 
         /**
          * Текст кнопки: «📡 Сканировать весь аукцион» / «⏳ Ждать N мин» /
@@ -11041,6 +11123,7 @@ Object.assign(Utils, UtilsApi);
             return '📡 Сканировать весь аукцион';
         },
 
+
         /** Приводит кнопку в шапке сканера к текущему состоянию. */
         refreshFullScanButton() {
             const btn = document.getElementById('lg-auction-full-scan');
@@ -11048,6 +11131,7 @@ Object.assign(Utils, UtilsApi);
             btn.textContent = this.fullScanButtonLabel();
             btn.disabled = this.fullScanPending || this.getFullScanCooldownLeft() > 0;
         },
+
 
         /**
          * Тикер кулдауна: раз в секунду пересчитывает текст кнопки. Запускается
@@ -11070,12 +11154,14 @@ Object.assign(Utils, UtilsApi);
             }, 1000);
         },
 
+
         stopFullScanTick() {
             if (this._fullScanTimer) {
                 clearInterval(this._fullScanTimer);
                 this._fullScanTimer = null;
             }
         },
+
 
         /**
          * Лоты ВСЕГО аукциона одним снимком.
@@ -11128,6 +11214,7 @@ Object.assign(Utils, UtilsApi);
             return lots;
         },
 
+
         /**
          * Наблюдения цен по полному снимку витрины: без ограничения буфера в
          * 500 записей, но не больше FULL_SCAN_MAX_LOTS лотов.
@@ -11142,6 +11229,7 @@ Object.assign(Utils, UtilsApi);
             }
             return out;
         },
+
 
         /**
          * Отправка наблюдений пачками по MARKET_MAX_BATCH (500 — предел
@@ -11162,6 +11250,7 @@ Object.assign(Utils, UtilsApi);
             }
             return sent;
         },
+
 
         /**
          * Свежие медианы для предметов полного снимка (GET /market/medians).
@@ -11195,6 +11284,7 @@ Object.assign(Utils, UtilsApi);
             }
             this.marketMedians = merged;
         },
+
 
         /**
          * Полное сканирование витрины (ТЗ 11.6.2c.4).
@@ -11260,6 +11350,7 @@ Object.assign(Utils, UtilsApi);
             }
         },
 
+
         /**
          * 11.6.2c.2: медиана сети по предмету из marketMedians.
          * 0 — наблюдений за 72 часа / последние 100 цен нет (колонка показывает «—»).
@@ -11272,6 +11363,7 @@ Object.assign(Utils, UtilsApi);
             const price = +this.marketMedians[itemId] || 0;
             return price > 0 ? price : 0;
         },
+
 
         /**
          * 11.6.2d: публичный доступ к медиане для других модулей.
@@ -11289,6 +11381,7 @@ Object.assign(Utils, UtilsApi);
             return Number.isFinite(price) && price > 0 ? price : 0;
         },
 
+
         /**
          * title для ячейки «Медиана»: медиана сети из памяти модуля.
          * Пустая строка, если по предмету наблюдений нет (v11.6.2c.2).
@@ -11301,6 +11394,66 @@ Object.assign(Utils, UtilsApi);
             if (net <= 0) return '';
             return ` title="Медиана сети (72 часа / последние 100 цен): ${Utils.formatMoney(net)}"`;
         },
+
+
+        /**
+         * 11.7.2.1: снятие всех следов модуля при перезапуске скрипта.
+         *
+         * Восстанавливаем генераторы карточек ТОЛЬКО если на месте стоит
+         * наша обёртка (identity-check): иначе игра/другой инстанс уже
+         * заменили функцию, и затирать её нельзя. Флаги сбрасываем всегда,
+         * чтобы повторный init() заново поставил хуки.
+         */
+        destroy() {
+            // Тикер кулдауна полного сканирования.
+            this.stopFullScanTick();
+
+            if (this._cardHtmlTimer) {
+                clearInterval(this._cardHtmlTimer);
+                this._cardHtmlTimer = null;
+            }
+            if (this._itemBodyTimer) {
+                clearInterval(this._itemBodyTimer);
+                this._itemBodyTimer = null;
+            }
+
+            if (this._tipObserver) {
+                try { this._tipObserver.disconnect(); } catch (e) {}
+                this._tipObserver = null;
+            }
+
+            const inv = G.LGInventory;
+            if (this._cardHtmlHooked && this._hookedCardHtml &&
+                inv && inv.cardHtml === this._hookedCardHtml) {
+                inv.cardHtml = this._origCardHtml;
+            }
+            if (this._itemBodyHooked && this._hookedItemBody &&
+                G.itemBody === this._hookedItemBody) {
+                G.itemBody = this._origItemBody;
+            }
+            if (this._cardTipHooked && this._hookedCardTip &&
+                G.cardTip === this._hookedCardTip) {
+                G.cardTip = this._origCardTip;
+            }
+
+            this._cardHtmlHooked = false;
+            this._itemBodyHooked = false;
+            this._cardTipHooked = false;
+            this._hookedCardHtml = null;
+            this._hookedItemBody = null;
+            this._hookedCardTip = null;
+            this._origCardHtml = null;
+            this._origItemBody = null;
+            this._origCardTip = null;
+        }
+    };
+
+    // ===== src/modules/auction/tips.js =====
+    // ============================================================
+    // Auction — часть tips.js (v11.7.2.1)
+    // ============================================================
+Object.assign(Auction, {
+
 
         // 11.6.2c.2: строка «Медиана рынка» в НАТИВНЫХ подсказках предметов.
         //
@@ -11382,6 +11535,7 @@ Object.assign(Utils, UtilsApi);
             this._tipObserver = observer;
         },
 
+
         /**
          * 11.6.5a.2: перехват генератора HTML карточки предмета нового
          * инвентаря — `window.LGInventory.cardHtml(it, list, opts)`
@@ -11431,6 +11585,7 @@ Object.assign(Utils, UtilsApi);
             inv.cardHtml = this._hookedCardHtml;
             return true;
         },
+
 
         /**
          * 11.6.5a.3: перехват генератора HTML карточки предмета из site/app.js.
@@ -11517,85 +11672,6 @@ Object.assign(Utils, UtilsApi);
             return this._itemBodyHooked && this._cardTipHooked;
         },
 
-        /**
-         * 11.7.2.1: снятие всех следов модуля при перезапуске скрипта.
-         *
-         * Восстанавливаем генераторы карточек ТОЛЬКО если на месте стоит
-         * наша обёртка (identity-check): иначе игра/другой инстанс уже
-         * заменили функцию, и затирать её нельзя. Флаги сбрасываем всегда,
-         * чтобы повторный init() заново поставил хуки.
-         */
-        destroy() {
-            // Тикер кулдауна полного сканирования.
-            this.stopFullScanTick();
-
-            if (this._cardHtmlTimer) {
-                clearInterval(this._cardHtmlTimer);
-                this._cardHtmlTimer = null;
-            }
-            if (this._itemBodyTimer) {
-                clearInterval(this._itemBodyTimer);
-                this._itemBodyTimer = null;
-            }
-
-            if (this._tipObserver) {
-                try { this._tipObserver.disconnect(); } catch (e) {}
-                this._tipObserver = null;
-            }
-
-            const inv = G.LGInventory;
-            if (this._cardHtmlHooked && this._hookedCardHtml &&
-                inv && inv.cardHtml === this._hookedCardHtml) {
-                inv.cardHtml = this._origCardHtml;
-            }
-            if (this._itemBodyHooked && this._hookedItemBody &&
-                G.itemBody === this._hookedItemBody) {
-                G.itemBody = this._origItemBody;
-            }
-            if (this._cardTipHooked && this._hookedCardTip &&
-                G.cardTip === this._hookedCardTip) {
-                G.cardTip = this._origCardTip;
-            }
-
-            this._cardHtmlHooked = false;
-            this._itemBodyHooked = false;
-            this._cardTipHooked = false;
-            this._hookedCardHtml = null;
-            this._hookedItemBody = null;
-            this._hookedCardTip = null;
-            this._origCardHtml = null;
-            this._origItemBody = null;
-            this._origCardTip = null;
-        },
-
-        /**
-         * Модальное подтверждение в стиле аддона вместо нативного confirm().
-         * UI.showModal здесь не подходит: он закрыл бы окно сканера, поэтому
-         * рисуем отдельную компактную карточку поверх него.
-         *
-         * @param {string} message текст вопроса
-         * @param {Function} onConfirm действие после подтверждения
-         */
-        _confirmAction(message, onConfirm) {
-            document.querySelector('.lg-auction-confirm')?.remove();
-            const box = document.createElement('div');
-            box.className = `${DOM_IDS.customModal} custom-modal modal-compact lg-auction-confirm`;
-            box.style.zIndex = '10050';
-            box.innerHTML = `
-                <h2>Подтверждение</h2>
-                <div style="font-size:13px; line-height:1.5; color:#e8dfd0;">${Utils.escapeHtml(message)}</div>
-                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
-                    <button type="button" data-act="cancel" style="background:#2a2030; border:1px solid #44374a; color:#d8c9a8; padding:7px 14px; border-radius:6px; font-weight:bold; cursor:pointer;">Отмена</button>
-                    <button type="button" data-act="ok" style="background:#caa55c; border:1px solid #caa55c; color:#1d1620; padding:7px 14px; border-radius:6px; font-weight:bold; cursor:pointer;">Подтвердить</button>
-                </div>`;
-            const close = () => box.remove();
-            box.querySelector('[data-act="cancel"]').addEventListener('click', close);
-            box.querySelector('[data-act="ok"]').addEventListener('click', () => {
-                close();
-                try { onConfirm(); } catch (e) { dbg('[AUCTION] confirm action:', e); }
-            });
-            document.body.appendChild(box);
-        },
 
         /**
          * Дописать строку медианы в готовый HTML карточки предмета.
@@ -11634,6 +11710,7 @@ Object.assign(Utils, UtilsApi);
             return temp.innerHTML;
         },
 
+
         /**
          * Подставить актуальные цены в уже отрисованные строки «загрузка...».
          *
@@ -11653,6 +11730,7 @@ Object.assign(Utils, UtilsApi);
                 if (price > 0) node.textContent = `📈 Медиана рынка: ${Utils.formatMoney(price)}`;
             }
         },
+
 
         /**
          * Дописать строку «📈 Медиана рынка: …» в подсказку.
@@ -11695,6 +11773,7 @@ Object.assign(Utils, UtilsApi);
             this.insertTipMedian(tipEl, line);
         },
 
+
         /**
          * Куда вставить строку медианы.
          *
@@ -11726,6 +11805,7 @@ Object.assign(Utils, UtilsApi);
             }
             tipEl.appendChild(line);
         },
+
 
         /**
          * Запросить медиану по предмету, для которого её ещё нет в памяти.
@@ -11762,6 +11842,7 @@ Object.assign(Utils, UtilsApi);
                 })
                 .catch((e) => dbg('[AUCTION] Медиана для тултипа недоступна:', e));
         },
+
 
         /**
          * id предмета по подсказке: сначала якорь (aria-describedby), затем
@@ -11828,6 +11909,7 @@ Object.assign(Utils, UtilsApi);
             return this.tipNameIndex()[title] || '';
         },
 
+
         /**
          * Элемент, на который наведён курсор (якорь подсказки).
          *
@@ -11869,6 +11951,7 @@ Object.assign(Utils, UtilsApi);
             return found.find((el) => el.getClientRects().length > 0) || found[0];
         },
 
+
         /**
          * Списки экземпляров героя, у которых есть uid: сумка (items),
          * склад (sg.store) и склад аукциона (ar).
@@ -11884,6 +11967,7 @@ Object.assign(Utils, UtilsApi);
             if (Array.isArray(hero.ar)) lists.push(hero.ar);
             return lists;
         },
+
 
         /**
          * id предмета по uid экземпляра. 11.6.5a: ищем не только в сумке, но и
@@ -11903,6 +11987,7 @@ Object.assign(Utils, UtilsApi);
             return '';
         },
 
+
         /**
          * Текст заголовка подсказки в нормализованном виде:
          *   .t-n      — имя предмета в тултипе игры (site/app.js),
@@ -11915,6 +12000,7 @@ Object.assign(Utils, UtilsApi);
             if (!node) return '';
             return this.normalizeItemName(node.textContent || '');
         },
+
 
         /**
          * Индекс «нормализованное название -> id предмета».
@@ -11963,7 +12049,15 @@ Object.assign(Utils, UtilsApi);
             this._tipNameIndex = map;
             this._tipNameIndexKey = key;
             return map;
-        },
+        }
+    });
+
+    // ===== src/modules/auction/eval.js =====
+    // ============================================================
+    // Auction — часть eval.js (v11.7.2.1)
+    // ============================================================
+Object.assign(Auction, {
+
 
         /**
          * Название к сравнимому виду: без регистра и «ё», без хвостов «+3»
@@ -11978,6 +12072,7 @@ Object.assign(Utils, UtilsApi);
                 .replace(/\s+/g, ' ')
                 .trim();
         },
+
 
         // 11.5.5: базовая стоимость предмета (v) для расчёта «Вложено».
         // Порядок источников: vals[id] -> def.v -> лавка NPC -> медиана аналогов
@@ -12019,6 +12114,7 @@ Object.assign(Utils, UtilsApi);
             // без множителей по слоту (для epic это 40000).
             return this.RARITY_BASE_V[rarity] || this.RARITY_BASE_V.common;
         },
+
 
         getLotEvaluation(lot, data = null, activeMap = null) {
             const en = +lot.e || +lot.en || 0;
@@ -12092,6 +12188,7 @@ Object.assign(Utils, UtilsApi);
             };
         },
 
+
         /**
          * 11.6.2c.3: процент выгоды лота — единый расчёт для колонки
          * «Выгода», фильтра «Только выгодные», сортировки и оповещений.
@@ -12140,6 +12237,7 @@ Object.assign(Utils, UtilsApi);
             return { discount, ref, refSource };
         },
 
+
         // Парсинг предметов переехал в core/utils-art.js (v11.6.0, этап 4),
         // чтобы не было цикла utils-art.getItemName -> Auction.getItemName:
         //    Auction.getItemName(id, itemsMap) -> Utils.getItemName(id, itemsMap)
@@ -12164,6 +12262,57 @@ Object.assign(Utils, UtilsApi);
             const login = me?.user?.login || hero?.login || '';
             return { hero, login: String(login || '') };
         },
+
+
+        /**
+         * v11.6.3: причина, по которой предмет нельзя выставить.
+         *
+         * Легендарная экипировка привязана к персонажу (bound в
+         * game-data.js): её нельзя передать, продать на аукционе или
+         * сдать в утиль. Материалы под правило не попадают.
+         *
+         * @returns {string} '' — можно продавать, иначе текст для тултипа.
+         */
+        sellBlockedReason(item) {
+            return isBoundItem(item) ? BOUND_LINE : '';
+        },
+
+
+        /**
+         * v11.6.5b: максимальная цена лота в меди.
+         *
+         * Игра отдаёт лимит в cfg.maxPrice из /api/auction. Конфиг канала
+         * важнее игрового значения по умолчанию (на тестовых каналах лимит
+         * может быть ниже), а GAME_DATA.AUCTION_MAX_PRICE нужен как фолбэк,
+         * пока витрина не открыта и cfg ещё не получен.
+         *
+         * @returns {number} лимит цены лота, меди.
+         */
+        maxLotPrice() {
+            const cfgMax = Math.trunc(Number(this.cfg && this.cfg.maxPrice));
+            return Number.isFinite(cfgMax) && cfgMax > 0 ? cfgMax : GAME_DATA.AUCTION_MAX_PRICE;
+        },
+
+
+        /**
+         * v11.6.5b: валидация цены лота перед отправкой в /api/aucSell.
+         *
+         * Цена — целое число меди в диапазоне 1..maxLotPrice(). Сервер в
+         * такой запрос всё равно отвечает отказом, поэтому блокируем раньше,
+         * чтобы пользователь не терял сбор за выставление.
+         *
+         * @param {number} price цена лота, меди.
+         * @returns {string} '' — цена допустима, иначе текст для тултипа/алерта.
+         */
+        priceBlockedReason(price) {
+            const p = Number(price);
+            if (!Number.isFinite(p) || p <= 0) return 'Цена лота должна быть больше нуля';
+            if (Math.trunc(p) !== p) return 'Цена лота указывается целым числом меди';
+            const max = this.maxLotPrice();
+            if (p > max) return `Максимальная цена лота: ${max}`;
+            return '';
+        },
+
 
         // 11.5.5: короткий сигнал о выгодном лоте через Web Audio API —
         // без внешних файлов и без <audio>. Контекст живёт только на время
@@ -12194,7 +12343,45 @@ Object.assign(Utils, UtilsApi);
                 // оповещение в тосте уже показано.
                 dbg('[AUCTION] звук недоступен:', e);
             }
+        }
+    });
+
+    // ===== src/modules/auction/ui.js =====
+    // ============================================================
+    // Auction — часть ui.js (v11.7.2.1)
+    // ============================================================
+Object.assign(Auction, {
+
+
+        /**
+         * Модальное подтверждение в стиле аддона вместо нативного confirm().
+         * UI.showModal здесь не подходит: он закрыл бы окно сканера, поэтому
+         * рисуем отдельную компактную карточку поверх него.
+         *
+         * @param {string} message текст вопроса
+         * @param {Function} onConfirm действие после подтверждения
+         */
+        _confirmAction(message, onConfirm) {
+            document.querySelector('.lg-auction-confirm')?.remove();
+            const box = document.createElement('div');
+            box.className = `${DOM_IDS.customModal} custom-modal modal-compact lg-auction-confirm`;
+            box.style.zIndex = '10050';
+            box.innerHTML = `
+                <h2>Подтверждение</h2>
+                <div style="font-size:13px; line-height:1.5; color:#e8dfd0;">${Utils.escapeHtml(message)}</div>
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                    <button type="button" data-act="cancel" style="background:#2a2030; border:1px solid #44374a; color:#d8c9a8; padding:7px 14px; border-radius:6px; font-weight:bold; cursor:pointer;">Отмена</button>
+                    <button type="button" data-act="ok" style="background:#caa55c; border:1px solid #caa55c; color:#1d1620; padding:7px 14px; border-radius:6px; font-weight:bold; cursor:pointer;">Подтвердить</button>
+                </div>`;
+            const close = () => box.remove();
+            box.querySelector('[data-act="cancel"]').addEventListener('click', close);
+            box.querySelector('[data-act="ok"]').addEventListener('click', () => {
+                close();
+                try { onConfirm(); } catch (e) { dbg('[AUCTION] confirm action:', e); }
+            });
+            document.body.appendChild(box);
         },
+
 
         // 11.5.5: справка «i» в шапке сканера. Числа берём из cfg канала
         // (/api/auction), а если сервер их не прислал — из игровых значений по
@@ -12290,6 +12477,7 @@ Object.assign(Utils, UtilsApi);
             });
         },
 
+
         /**
          * v11.6.3: заглушка для персонажа без доступа к аукциону.
          *
@@ -12309,52 +12497,6 @@ Object.assign(Utils, UtilsApi);
             `, { compact: true });
         },
 
-        /**
-         * v11.6.3: причина, по которой предмет нельзя выставить.
-         *
-         * Легендарная экипировка привязана к персонажу (bound в
-         * game-data.js): её нельзя передать, продать на аукционе или
-         * сдать в утиль. Материалы под правило не попадают.
-         *
-         * @returns {string} '' — можно продавать, иначе текст для тултипа.
-         */
-        sellBlockedReason(item) {
-            return isBoundItem(item) ? BOUND_LINE : '';
-        },
-
-        /**
-         * v11.6.5b: максимальная цена лота в меди.
-         *
-         * Игра отдаёт лимит в cfg.maxPrice из /api/auction. Конфиг канала
-         * важнее игрового значения по умолчанию (на тестовых каналах лимит
-         * может быть ниже), а GAME_DATA.AUCTION_MAX_PRICE нужен как фолбэк,
-         * пока витрина не открыта и cfg ещё не получен.
-         *
-         * @returns {number} лимит цены лота, меди.
-         */
-        maxLotPrice() {
-            const cfgMax = Math.trunc(Number(this.cfg && this.cfg.maxPrice));
-            return Number.isFinite(cfgMax) && cfgMax > 0 ? cfgMax : GAME_DATA.AUCTION_MAX_PRICE;
-        },
-
-        /**
-         * v11.6.5b: валидация цены лота перед отправкой в /api/aucSell.
-         *
-         * Цена — целое число меди в диапазоне 1..maxLotPrice(). Сервер в
-         * такой запрос всё равно отвечает отказом, поэтому блокируем раньше,
-         * чтобы пользователь не терял сбор за выставление.
-         *
-         * @param {number} price цена лота, меди.
-         * @returns {string} '' — цена допустима, иначе текст для тултипа/алерта.
-         */
-        priceBlockedReason(price) {
-            const p = Number(price);
-            if (!Number.isFinite(p) || p <= 0) return 'Цена лота должна быть больше нуля';
-            if (Math.trunc(p) !== p) return 'Цена лота указывается целым числом меди';
-            const max = this.maxLotPrice();
-            if (p > max) return `Максимальная цена лота: ${max}`;
-            return '';
-        },
 
         async open() {
             UI.showModal(`<h2>🔍 Сканер Аукциона <button class="custom-close" id="custom-close-btn">✖</button></h2><div class="loader">Считаем цены...</div>`);
@@ -13019,7 +13161,7 @@ Object.assign(Utils, UtilsApi);
                 UI.showModal(`<h2>❌ Ошибка <button class="custom-close" id="custom-close-btn">✖</button></h2><p>${err.message}</p>`);
             }
         }
-    };
+    });
 
     // ===== src/modules/players.js =====
     // ============================================================
@@ -14923,7 +15065,7 @@ const PocketCity = (() => {
     // теперь живёт в modules/pocket-city.js и относится к элитным монстрам
     // (elist/ejoin), см. PocketCity.startCityMonWatch().
     //
-    // Подключается после core/ui.js и modules/pocket-city.js (SHARED_MODULES
+    // Подключается после core/ui/* и modules/pocket-city.js (SHARED_MODULES
     // в build.js). Игровые объекты берём из G (core/constants.js — это
     // unsafeWindow): после @grant window — песочница, LGQuest в ней не виден.
     // ============================================================
@@ -15344,7 +15486,7 @@ const PocketCity = (() => {
         caWin.LegionCombatAssistant = CombatAssistant;
     } catch (e) {}
 
-    // ===== src/modules/party.js =====
+    // ===== src/modules/party/net.js =====
     // ============================================================
     // 9. МОДУЛЬ: ПАТИ (группы игроков, шаг 1)
     //
@@ -15403,22 +15545,33 @@ const PocketCity = (() => {
     // канал подтверждён событием `me`, и работает, если LGLiveLink недоступен
     // или хук не успел к уже открытому каналу.
     // ============================================================
-    const Party = {
+    // v11.7.2.1: декомпозиция — базовый объект. Части дополняют его
+    // через Object.assign в файлах того же каталога.
+const Party = {
+
         BASE_URL_KEY: 'lgPartyBaseUrl',
+
         STATE_KEY: 'lgParty',
+
         OWNER_KEY: 'lgPartyOwner',
+
         // Позиция HUD {left, top} после перетаскивания (v11.6.0g-2).
         DRAG_KEY: 'lgPartyHudPos',
+
         DEFAULT_BASE_URL: 'https://legion.ctrlfree.host',
+
         // v11.6.0g-6: ключ доступа к нашему серверу. Должен совпадать с API_KEY
         // в server/index.js (env LGU_API_KEY) — иначе любой запрос получит 401.
         API_KEY: 'LGU-default-secret-key-change-me',
+
         REQUEST_TIMEOUT: 12000,
+
         // v11.6.3c: штатный триггер — PerformanceObserver (ответы игры на
         // /api/me и /api/qact), поэтому интервал стал страховкой на случай,
         // когда игра перестала слать запросы (АФК, вкладка в фоне, зависший
         // бой). ТЗ 11.6.0b ставило здесь 3000 мс.
         HP_SYNC_MS: 30000,
+
         // Троттлинг _hpTick(): игра отдаёт несколько /api/me подряд при
         // загрузке страницы, а каждый тик — это POST + GET на наш сервер.
         // 3000, а не 2000 (11.6.3-release): наш собственный _fetchMe() тоже
@@ -15427,6 +15580,7 @@ const PocketCity = (() => {
         // запроса. 3 с гарантированно больше латентности и совпадает со старым
         // периодом опроса.
         HP_TICK_MIN_MS: 3000,
+
         // v11.7.0: чат пати опрашивается СВОИМ таймером — независимо от
         // HP-синхронизации (30 с) и запросов /api/me. Раньше опрос был
         // привязан к _syncChatPanel() из _renderPanel(), поэтому у участника
@@ -15435,15 +15589,20 @@ const PocketCity = (() => {
         // компромисс между «сообщение видно почти сразу» и нагрузкой на
         // наш сервер (GET чата лимитером не ограничен, POST — 30/мин).
         CHAT_POLL_MS: 3500,
+
         // Сервер хранит ник только в нижнем регистре (server/index.js).
         LOGIN_RE: /^[a-z0-9_]{1,32}$/,
+
         // Код приглашения (inviteToken) = 16 случайных байт = 32 hex-символа
         // (server/db.js).
         INVITE_RE: /^[a-f0-9]{32}$/i,
 
+
         // Журнал боя (ТЗ 11.6.0c).
-        LOG_LIMIT: 100,      // размер страницы догрузки (сервер: default 100, max 200)
-        LOG_DOM_MAX: 500,    // столько же строк хранит сервер (trimLog, maxRows=500)
+        LOG_LIMIT: 100,
+      // размер страницы догрузки (сервер: default 100, max 200)
+        LOG_DOM_MAX: 500,
+    // столько же строк хранит сервер (trimLog, maxRows=500)
         // Цвет строки по типу события; остальные — обычный цвет текста панели.
         // damage — оранжевый, чтобы отличать урон от death (розовый);
         // heal_cast (хил по кнопке, v11.6.0d) — тот же зелёный, что и heal.
@@ -15455,67 +15614,110 @@ const PocketCity = (() => {
             drop: '#ffcf6a',
             system: '#888'
         },
+
         LOG_DEFAULT_COLOR: '#e8e8ea',
 
+
         // Рантайм-поля. Объявлены явно, чтобы в отладке не ловить undefined.
-        _hpTimer: null,      // setInterval HP-синхронизации (фолбэк, 30 с)
-        _hpBusy: false,      // тик уже в работе (медленная сеть)
-        _lastHpTick: 0,      // Date.now() прошлого тика — троттлинг HP_TICK_MIN_MS
-        _perfObserver: null, // PerformanceObserver: resource-записи /api/me, /api/qact
+        _hpTimer: null,
+      // setInterval HP-синхронизации (фолбэк, 30 с)
+        _hpBusy: false,
+      // тик уже в работе (медленная сеть)
+        _lastHpTick: 0,
+      // Date.now() прошлого тика — троттлинг HP_TICK_MIN_MS
+        _perfObserver: null,
+ // PerformanceObserver: resource-записи /api/me, /api/qact
         // v11.6.6: живой канал игры (LGLiveLink) — штатный источник HP.
-        _liveLinkHooked: false,       // подписка через LiveLinkBridge стоит
-        _liveLinkSeen: false,         // пришло хотя бы одно событие `me`
-        _liveLinkDead: false,         // инстанс выключен (destroy) — события игнорируем
-        _liveLinkUnsubscribe: null,   // функция отписки LiveLinkBridge.subscribe
-        _lastStates: null,       // последний GET /party/:id/state (кэш панели)
-        _lastSelfHp: null,       // {hp, maxHp} последней отрисовки — фильтр повторов
-        _cachedLogin: '',    // последний ник из /api/me — для синхронного рендера
+        _liveLinkHooked: false,
+       // подписка через LiveLinkBridge стоит
+        _liveLinkSeen: false,
+         // пришло хотя бы одно событие `me`
+        _liveLinkDead: false,
+         // инстанс выключен (destroy) — события игнорируем
+        _liveLinkUnsubscribe: null,
+   // функция отписки LiveLinkBridge.subscribe
+        _lastStates: null,
+       // последний GET /party/:id/state (кэш панели)
+        _lastSelfHp: null,
+       // {hp, maxHp} последней отрисовки — фильтр повторов
+        _cachedLogin: '',
+    // последний ник из /api/me — для синхронного рендера
         // Промис фонового /api/me для .party-self-nick: повторные open() не
         // должны плодить одинаковые запросы, пока первый ещё в полёте.
         _selfNickFetch: null,
+
         // Контейнер HUD (v11.6.0g-2): HP-панель и журнал — его дети, поэтому
         // перетаскивание за заголовок двигает оба блока сразу.
         HUD_ID: `${RAND_ID}-party-hud`,
-        _hudResizeBound: false, // слушатель resize навешен (clamp при смене размера)
-        _onHudResize: null,     // ссылка на обработчик resize — снимаем в destroy()
+
+        _hudResizeBound: false,
+ // слушатель resize навешен (clamp при смене размера)
+        _onHudResize: null,
+     // ссылка на обработчик resize — снимаем в destroy()
         // id панели с префиксом RAND_ID: чужие page-стили не должны её зацепить.
         PANEL_ID: `${RAND_ID}-party-hp-panel`,
 
+
         // Журнал боя: панель и состояние догрузки.
         LOG_PANEL_ID: `${RAND_ID}-party-log-panel`,
-        _prevMe: null,       // предыдущий снимок /api/me для детектора событий
-        _logOpen: true,      // панель развёрнута (свёрнутая не опрашивает сервер)
-        _logBusy: false,     // GET/POST журнала уже в полёте
-        _logSince: 0,        // nextSince с сервера (id последней известной строки)
-        _logReady: false,    // первичная загрузка (limit=100) выполнена
-        _logBodyEl: null,    // .party-log-body — кэш, чтобы не искать каждый тик
+
+        _prevMe: null,
+       // предыдущий снимок /api/me для детектора событий
+        _logOpen: true,
+      // панель развёрнута (свёрнутая не опрашивает сервер)
+        _logBusy: false,
+     // GET/POST журнала уже в полёте
+        _logSince: 0,
+        // nextSince с сервера (id последней известной строки)
+        _logReady: false,
+    // первичная загрузка (limit=100) выполнена
+        _logBodyEl: null,
+    // .party-log-body — кэш, чтобы не искать каждый тик
 
         // Чат пати (v11.7.0): панель и оперативное состояние
         CHAT_PANEL_ID: `${RAND_ID}-party-chat-panel`,
+
         _chatMessages: [],
+
         _chatSince: 0,
+
         _chatCollapsed: false,
+
         _chatUnread: 0,
+
         _chatBusy: false,
+
         _chatBodyEl: null,
+
         // v11.7.0: свой таймер опроса чата (CHAT_POLL_MS). Живёт, только пока
         // игрок состоит в пати, и не зависит от _hpTimer (HP — 30 с).
         _chatPollTimer: null,
-        _chatRepoll: false,      // _pollChat() звали, пока тик был в полёте
-        _chatFocusBound: false,  // слушатели focus/visibilitychange навешены
+
+        _chatRepoll: false,
+      // _pollChat() звали, пока тик был в полёте
+        _chatFocusBound: false,
+  // слушатели focus/visibilitychange навешены
         _chatFocusHandler: null,
+
         _chatVisibilityHandler: null,
+
 
         // v11.6.0g-2: инлайн-стили форм заменены классами из core/styles.js —
         // только так работают hover/focus-эффекты (inline :hover невозможен).
         // Кнопка «❤»: pointer-events:auto обязателен, сама панель —
         // pointer-events:none, чтобы не перехватывать клики по игре.
         INPUT_CLASS: 'party-input',
+
         TOKEN_INPUT_CLASS: 'party-input party-token',
+
         BTN_CLASS: 'party-btn',
+
         DANGER_BTN_CLASS: 'party-btn party-btn-danger',
+
         HEAL_BTN_CLASS: 'party-heal-btn',
+
         MUTED_CLASS: 'party-muted',
+
 
         /* ---------------------------------------------------------- */
         /* Хранилище                                                   */
@@ -15539,6 +15741,7 @@ const PocketCity = (() => {
             }
         },
 
+
         _gmSet(key, value) {
             try {
                 if (typeof GM_setValue === 'function') {
@@ -15551,6 +15754,7 @@ const PocketCity = (() => {
             try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
         },
 
+
         /** Адаптер GM-хранилища для общих Utils.loadSavedPos/savePos. */
         _posStore() {
             return {
@@ -15559,6 +15763,7 @@ const PocketCity = (() => {
                 remove: (key) => this._gmSet(key, null)
             };
         },
+
 
         /** Сохранённое состояние пати либо null, если его нет/оно битое. */
         _readState() {
@@ -15572,6 +15777,7 @@ const PocketCity = (() => {
             return state;
         },
 
+
         _writeState(party, isOwner) {
             const prev = this._readState();
             if (!party || (prev && prev.groupId !== party.groupId)) {
@@ -15584,9 +15790,11 @@ const PocketCity = (() => {
             this.startHpSync();
         },
 
+
         _isOwner() {
             return this._gmGet(this.OWNER_KEY, false) === true;
         },
+
 
         /**
          * Локальный сброс пати: чистит хранилище и перерисовывает модалку в
@@ -15606,6 +15814,7 @@ const PocketCity = (() => {
             this.open().catch((e) => dbg('[PARTY] перерисовать модалку не удалось:', e));
         },
 
+
         /** База сервера без хвостовых слэшей. */
         getBaseUrl() {
             const saved = this._gmGet(this.BASE_URL_KEY, '');
@@ -15616,6 +15825,7 @@ const PocketCity = (() => {
             // Пока адрес меняется только через хранилище скрипта.
             return this.DEFAULT_BASE_URL;
         },
+
 
         /**
          * Канал игры (LG_CH.login). LG_CH живёт в page-context, поэтому читаем
@@ -15629,6 +15839,7 @@ const PocketCity = (() => {
                 return '';
             }
         },
+
 
         /**
          * Ник и HP из игры: GET /c/<канал>/api/me (credentials: include).
@@ -15704,6 +15915,7 @@ const PocketCity = (() => {
             }
         },
 
+
         /**
          * Ник для показа в «нет пати». Синхронно (модалка рисуется сразу):
          * последний известный из /api/me, иначе LG_CH.login, иначе пусто.
@@ -15711,6 +15923,7 @@ const PocketCity = (() => {
         _defaultNick() {
             return this._cachedLogin || this._channelLogin();
         },
+
 
         /**
          * Ник для отправки на сервер: читается из /api/me в момент клика,
@@ -15725,6 +15938,7 @@ const PocketCity = (() => {
             return this._normalizeLogin(me.login);
         },
 
+
         _normalizeLogin(login) {
             const nick = String(login ?? '').trim().toLowerCase();
             if (!this.LOGIN_RE.test(nick)) {
@@ -15732,6 +15946,7 @@ const PocketCity = (() => {
             }
             return nick;
         },
+
 
         /** Человеческий текст ошибки по коду из ответа сервера. */
         _errorText(status, data, fallback) {
@@ -15754,6 +15969,7 @@ const PocketCity = (() => {
             return map[data?.error] || data?.message || fallback || `HTTP ${status}`;
         },
 
+
         /* ---------------------------------------------------------- */
         /* HTTP                                                        */
         /* ---------------------------------------------------------- */
@@ -15763,6 +15979,7 @@ const PocketCity = (() => {
             if (!state) throw new Error('Вы не в пати');
             return `/party/${encodeURIComponent(state.groupId)}/${action}`;
         },
+
 
         /**
          * Запрос к серверу пати через GM_xmlhttpRequest.
@@ -15807,6 +16024,7 @@ const PocketCity = (() => {
             });
         },
 
+
         /* ---------------------------------------------------------- */
         /* Публичный API (шаг 1)                                       */
         /* ---------------------------------------------------------- */
@@ -15831,6 +16049,7 @@ const PocketCity = (() => {
             this._writeState(party, true);
             return party;
         },
+
 
         /**
          * POST /party/join — войти по коду приглашения.
@@ -15862,6 +16081,7 @@ const PocketCity = (() => {
             this._writeState(party, false);
             return party;
         },
+
 
         /**
          * DELETE /party/:id/leave, затем локальный сброс состояния.
@@ -15906,10 +16126,12 @@ const PocketCity = (() => {
             return !serverFailed;
         },
 
+
         /** @returns {{party: object|null, isOwner: boolean}} */
         partyState() {
             return { party: this._readState(), isOwner: this._isOwner() };
         },
+
 
         /**
          * POST /party/:id/rotate — перевыпустить код приглашения (только владелец).
@@ -15927,6 +16149,7 @@ const PocketCity = (() => {
             return res.inviteToken;
         },
 
+
         /**
          * POST /party/:id/kick — исключить участника (только владелец).
          * @param {string} memberId memberId участника из partyMembers()
@@ -15942,6 +16165,7 @@ const PocketCity = (() => {
             return true;
         },
 
+
         /**
          * GET /party/:id/members — список участников.
          * Сервер отдаёт только публичные поля: {login, joinedAt, memberId,
@@ -15952,6 +16176,425 @@ const PocketCity = (() => {
             const res = await this._request('GET', this._partyPath('members'));
             return Array.isArray(res?.members) ? res.members : [];
         },
+
+
+        /**
+         * Запускает синхронизацию HP: отправляем свой hp/maxHp и перерисовываем
+         * общую панель из GET /party/:id/state.
+         *
+         * v11.6.3c: тик запускается по событию (ответ игры на /api/me, /api/qact)
+         * через PerformanceObserver; интервал HP_SYNC_MS (30 с) — только фолбэк.
+         * v11.6.6: основной триггер — событие `me` из LGLiveLink (см.
+         * _onHeroUpdate); observer поднимается только как резерв.
+         * Повторный вызов безопасен: второй интервал и observer не создаются.
+         * Вызывается из _writeState() (создали/вошли) и init() (перезагрузка).
+         */
+        startHpSync() {
+            if (!this._readState()) {
+                // Не в пати — панель не нужна.
+                this.stopHpSync();
+                return;
+            }
+
+            // v11.6.6: сначала вешаем хук на живой канал игры (он же снимает
+            // флаг «мёртв» после возможного destroy старого инстанса), и
+            // только потом решаем, нужен ли PerformanceObserver-фолбэк.
+            this._hookLiveLink();
+
+            // v11.7.0: чат опрашиваем своим таймером и ДО проверки _hpTimer —
+            // иначе участник, у которого нет своих HP-тиков (не лидер, нет
+            // запросов к игре), не увидел бы новых сообщений до отправки
+            // своего или до открытия модалки пати.
+            this._startChatPoll();
+
+            if (this._hpTimer) return;
+
+            this._ensurePanel();
+            // v11.6.3c: сначала подписываемся на запросы игры, потом ставим
+            // интервал-фолбэк — так первый ответ /api/me не будет пропущен.
+            this._startHpObserver();
+            this._hpTimer = setInterval(() => { this._hpTick(); }, this.HP_SYNC_MS);
+            // Первый тик — сразу, иначе панель пустует до первого запроса игры.
+            this._hpTick();
+        },
+
+
+        /**
+         * v11.6.3c: штатный триггер HP-синхронизации.
+         *
+         * PerformanceObserver читает resource-записи страницы (включая уже
+         * случившиеся — buffered) и дергает _hpTick() на запросы игры,
+         * меняющие состояние героя:
+         *   • /api/me   — снимок hp/maxHp/quest/ghost/role;
+         *   • /api/qact — действия в походе (удар, шаг, каст хила).
+         * Серии запросов при загрузке страницы гасит троттлинг в _hpTick().
+         */
+        _startHpObserver() {
+            if (this._perfObserver) return; // уже слушаем
+            // v11.6.6: канал игры подтверждён событием `me` — observer не нужен,
+            // HP приходит по живому потоку без наших запросов к /api/me.
+            if (this._liveLinkHooked && this._liveLinkSeen) {
+                dbg('[PARTY] HP: источник — LGLiveLink, PerformanceObserver не запускаем');
+                return;
+            }
+            if (typeof PerformanceObserver !== 'function') {
+                console.warn('[LGU] PerformanceObserver не поддерживается — HP обновляется по таймеру');
+                return;
+            }
+
+            this._perfObserver = new PerformanceObserver((list) => {
+                for (const entry of list.getEntries()) {
+                    // includes, а не ===: name — полный URL вида
+                    // https://legiongame.gg/c/<канал>/api/me?...
+                    // Лишние совпадения (/api/members и т.п.) отсекает
+                    // троттлинг: лишний тик не чаще раза в HP_TICK_MIN_MS.
+                    if (entry.name.includes('/api/me') || entry.name.includes('/api/qact')) {
+                        this._hpTick();
+                        break; // одной пачки записей достаточно для одного тика
+                    }
+                }
+            });
+
+            try {
+                // buffered: true — догоняем записи, случившиеся до observe()
+                // (первый экран игры уже успел запросить /api/me).
+                this._perfObserver.observe({ type: 'resource', buffered: true });
+            } catch (e) {
+                console.warn('[LGU] PerformanceObserver не поддерживается', e);
+                // observe() не поднялся — остаёмся на интервале-фолбэке.
+                this._perfObserver = null;
+            }
+        },
+
+
+        /* ---------------------------------------------------------- */
+        /* Живой канал игры (v11.6.6)                                  */
+        /* ---------------------------------------------------------- */
+
+        /**
+         * v11.6.6: подписка на событие `me` живого канала игры.
+         *
+         * Раньше HP-панель обновлялась по PerformanceObserver: мы замечали
+         * запрос игры к /api/me и делали СВОЙ /api/me, чтобы узнать hp.
+         * Теперь игра сама присылает полный стейт героя (hero.hpNow /
+         * hero.stats.hp) в SSE-событии `me` — второй запрос не нужен.
+         *
+         * LGLiveLink хранит свой инстанс в замыкании site-live.js, поэтому
+         * единственная точка доступа — обёртка его `open()`: при каждом
+         * (пере)открытии канала подписываемся на `me` у нового инстанса.
+         *
+         * Хук идемпотентен: повторные startHpSync()/init() второй обёртки
+         * не создают. Если LGLiveLink нет (старая версия сайта) — возвращаем
+         * false, и модуль остаётся на PerformanceObserver (см. _startHpObserver).
+         *
+         * @returns {boolean} хук стоит (или уже стоял) и события доступны
+         */
+        _hookLiveLink() {
+            if (this._liveLinkUnsubscribe) {
+                this._liveLinkHooked = true;
+                this._liveLinkDead = false;
+                return true;
+            }
+
+            // v11.7.2.1: единственный хук LGLiveLink.open живёт в
+            // core/live-link.js. Здесь только подписка на событие `me`.
+            this._liveLinkDead = false;
+            this._liveLinkUnsubscribe = LiveLinkBridge.subscribe((hero) => {
+                this._onHeroUpdate(hero);
+            });
+            this._liveLinkHooked = true;
+            dbg('[PARTY] HP: подписались на LGLiveLink `me` через LiveLinkBridge');
+            return true;
+        },
+
+
+        /** Снять подписку (destroy при перезапуске скрипта). */
+        _unhookLiveLink() {
+            if (this._liveLinkUnsubscribe) {
+                try { this._liveLinkUnsubscribe(); } catch (e) {}
+                this._liveLinkUnsubscribe = null;
+            }
+            this._liveLinkHooked = false;
+        },
+
+
+        /**
+         * v11.6.6: новое состояние героя из события `me` LGLiveLink.
+         *
+         * data героя — полный объект (как в GET /api/me): hpNow, stats.hp,
+         * ghost, role. Состояния похода (ql) в `me` НЕТ — оно идёт отдельным
+         * событием `q`, поэтому quest берём из прошлого снимка: иначе каждый
+         * тик выглядел бы как «вышел из похода» (ложный quest_end).
+         *
+         * Снимок сразу становится _prevMe (до await'ов): параллельные
+         * события не должны дважды отправлять одно и то же событие журнала.
+         * @param {object} hero hero из JSON события `me`
+         */
+        async _onHeroUpdate(hero) {
+            if (this._liveLinkDead) return;
+            if (!hero || typeof hero !== 'object') return;
+            if (!this._readState()) return;
+
+            // Первое событие подтверждает, что канал живой: резервный
+            // PerformanceObserver (если он успел подняться) больше не нужен.
+            if (!this._liveLinkSeen) {
+                this._liveLinkSeen = Date.now();
+                this._stopHpObserver();
+            }
+
+            const prev = this._prevMe;
+            const hpRaw = Number(hero.hpNow);
+            // stats.hp — максимум (docs/API.md); hpMax — фолбэк для старых
+            // ответов, где максимум лежит в hero.hpMax.
+            const maxRaw = Number(hero.stats && hero.stats.hp !== undefined ? hero.stats.hp : hero.hpMax);
+            const hp = Number.isFinite(hpRaw) ? hpRaw : (prev ? prev.hp : null);
+            const maxHp = (Number.isFinite(maxRaw) && maxRaw > 0) ? maxRaw : (prev ? prev.maxHp ?? null : null);
+
+            const next = {
+                hp,
+                maxHp,
+                quest: prev ? prev.quest ?? null : null,
+                ghost: hero.ghost === true,
+                role: hero.role || (prev ? prev.role : 'unknown')
+            };
+
+            // Журнал боя: те же правила, что в _hpTick(). Снимок пришёл из
+            // живого канала, поэтому death/heal/damage по нему валидны.
+            const events = prev ? this._detectLogEvents(prev, next) : [];
+            this._prevMe = next; // до await: защита от двойной отправки
+
+            // 1. Панель — сразу, по кэшу состояний, без запросов.
+            this._patchSelfHp(next.hp, next.maxHp);
+            // 2. Стейт на наш сервер (POST + GET) — «как обычно», но с
+            //    готовым снимком: /api/me не запрашиваем. Внутри _hpTick()
+            //    живёт троттлинг HP_TICK_MIN_MS, поэтому серия `me`-событий
+            //    боя не превратится в серию запросов.
+            this._hpTick(next).catch((e) => {
+                console.warn('[PARTY] синхронизация HP (live):', e?.message || e);
+            });
+
+            // 3. События журнала — последовательно: id в БД должны идти по порядку.
+            for (const ev of events) {
+                if (this._liveLinkDead) return;
+                if (!(await this._postLogEvent(ev.type, ev.text))) break;
+                if (!this._readState()) return;
+            }
+        },
+
+
+        /**
+         * v11.6.6: мгновенная перерисовка своей строки по кэшу состояний.
+         *
+         * GET /party/:id/state не нужен: берём последний ответ сервера
+         * (_lastStates) и подменяем в нём свой hp/maxHp. Если кэша ещё нет
+         * (первый тик не ответил), рисуем одну свою строку — панель не
+         * должна пустовать до ответа нашего сервера.
+         *
+         * Одинаковые значения пропускаем: событие `me` приходит и на монеты
+         * или очередь действий, герой при этом не меняется.
+         * @param {number|null} hp
+         * @param {number|null} maxHp
+         */
+        _patchSelfHp(hp, maxHp) {
+            if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return;
+            if (this._lastSelfHp && this._lastSelfHp.hp === hp && this._lastSelfHp.maxHp === maxHp) return;
+            this._lastSelfHp = { hp, maxHp };
+
+            const state = this._readState();
+            if (!state) return;
+            const selfLogin = String(state.login || this._cachedLogin || '').toLowerCase();
+            if (!selfLogin) return;
+
+            const list = Array.isArray(this._lastStates) ? this._lastStates.slice() : [];
+            const idx = list.findIndex((s) => String(s?.login || '').toLowerCase() === selfLogin);
+            if (idx >= 0) {
+                list[idx] = { ...list[idx], login: list[idx].login || selfLogin, hp, maxHp };
+            } else {
+                list.push({ login: selfLogin, hp, maxHp });
+            }
+            this._lastStates = list;
+            // skipLog: журнал опрашивает тик синхронизации; иначе каждое
+            // событие `me` (а их в бою много) давало бы GET /party/:id/log.
+            this._renderPanel(list, { skipLog: true });
+        },
+
+
+        /** v11.6.3c: отключить observer (выход, 401, перезапуск скрипта). */
+        _stopHpObserver() {
+            if (this._perfObserver) {
+                try { this._perfObserver.disconnect(); } catch (e) {}
+                this._perfObserver = null;
+            }
+        },
+
+
+        /**
+         * Остановить интервал, observer и скрыть панели (выход, 401, перезапуск).
+         */
+        stopHpSync() {
+            // v11.7.0: вышли из пати (или 401) — опрос чата тоже не нужен.
+            this._stopChatPoll();
+            if (this._hpTimer) {
+                clearInterval(this._hpTimer);
+                this._hpTimer = null;
+            }
+            this._stopHpObserver();
+            // v11.6.6: кэш панели и признак живого канала сбрасываем — при
+            // следующем входе в пати observer снова подстрахует до первого `me`.
+            this._lastStates = null;
+            this._lastSelfHp = null;
+            this._liveLinkSeen = false;
+            this._hidePanel();
+            // leave/401: журнал прошлой пати очищается и прячется.
+            this._hideLogPanel();
+            // leave/401: чат прошлой пати очищается и прячется.
+            this._resetChat();
+            // Скрыть и удалить весь HUD-контейнер
+            this._hideHud();
+        },
+
+
+        /**
+         * Один такт синхронизации: /api/me -> POST state -> GET state -> рендер.
+         *
+         * Запускается событием `me` LGLiveLink (v11.6.6), событием
+         * PerformanceObserver (ответ игры на /api/me или /api/qact) и
+         * фолбэк-интервалом HP_SYNC_MS; не чаще HP_TICK_MIN_MS.
+         *
+         * v11.6.6: meOverride — готовый снимок героя из события `me`
+         * (см. _onHeroUpdate). С ним шаг 1 (/api/me) пропускается, а шаг 1a
+         * (детектор журнала) не нужен: снимок уже сравнён и записан в
+         * _prevMe вызывающей стороной.
+         *
+         * Ошибки сети и валидации намеренно «тихие» (console.warn): панель
+         * обновляется часто, тосты на каждую ошибку были бы невыносимы.
+         * Исключение — 401: он означает кик/удалённую пати, здесь нужен и
+         * тост, и полный локальный сброс (его делает _request()).
+         */
+        async _hpTick(meOverride = null) {
+            // v11.6.3c: троттлинг. Observer срабатывает на каждый /api/me, а
+            // игра при загрузке страницы может отдать несколько подряд —
+            // без ограничения это серия POST state + GET state на наш сервер.
+            const now = Date.now();
+            if (this._lastHpTick && now - this._lastHpTick < this.HP_TICK_MIN_MS) return; // Не чаще раза в 3 секунды
+            this._lastHpTick = now;
+
+            // Предыдущий тик ещё ждёт сеть (медленный сервер) — второй не нужен.
+            if (this._hpBusy) return;
+            const party = this._readState();
+            if (!party || !party.groupId || !party.sessionId) {
+                this.stopHpSync();
+                return;
+            }
+            const reqPartyId = party.groupId;
+            const reqSessionId = party.sessionId;
+
+            const path = `/party/${encodeURIComponent(reqPartyId)}/state`;
+            this._hpBusy = true;
+            try {
+                // 1. Свой HP из игры. v11.6.6: если снимок пришёл событием
+                //    `me` LGLiveLink (_onHeroUpdate), /api/me не запрашиваем.
+                //    Без снимка — обычный GET /api/me; если он недоступен,
+                //    стейт не отправляем, панель строится по данным сервера.
+                const me = meOverride || await this._fetchMe();
+
+                // 1a. Детектор журнала — только по «живому» снимку /api/me.
+                //     Фолбэк (live:false) не должен выглядеть как quest_end/death.
+                //     v11.6.6: у снимка из LGLiveLink флага live нет — события
+                //     уже разобраны в _onHeroUpdate, повторять их нельзя.
+                if (me.live) {
+                    const events = this._detectLogEvents(this._prevMe, me);
+                    for (const ev of events) {
+                        // Последовательно: id в БД должны идти в порядке событий.
+                        if (!(await this._postLogEvent(ev.type, ev.text))) break;
+                    }
+                    // _prevMe обновляем даже при ошибке сети: иначе одно и то же
+                    // событие отправлялось бы каждый тик.
+                    this._prevMe = { hp: me.hp, maxHp: me.maxHp, quest: me.quest, ghost: me.ghost, role: me.role };
+                    // 401 внутри POST уже сбросил локальное состояние.
+                    if (!this._readState()) return;
+                }
+
+                if (me.hp !== null && me.maxHp !== null && me.maxHp > 0) {
+                    try {
+                        // 2. POST — тихо: ошибка не должна спамить пользователя.
+                        await this._request('POST', path, {
+                            body: { hp: me.hp, maxHp: me.maxHp }
+                        });
+                    } catch (e) {
+                        console.warn('[PARTY] не удалось отправить HP:', e?.message || e);
+                        // 401/403/404 уже обработан в _request(): стейт сброшен, панель
+                        // скрыта, тост показан — дальше GET бессмыслен.
+                        const status = Number(e?.status) || 0;
+                        if (status === 401 || status === 403 || status === 404) return;
+                    }
+                }
+
+                // 3. GET всех стейтов -> перерисовка панели.
+                const res = await this._request('GET', path);
+                // Пока ждали ответ, могли выйти из пати — тогда рендер не нужен.
+                const cur = this._readState();
+                if (!cur || cur.groupId !== reqPartyId || cur.sessionId !== reqSessionId) {
+                    this.stopHpSync();
+                    return;
+                }
+                // v11.6.6: кэш состояний — по нему _patchSelfHp() мгновенно
+                // перерисовывает свою строку на событиях `me`.
+                this._lastStates = Array.isArray(res?.states) ? res.states : null;
+                this._renderPanel(res?.states);
+            } catch (e) {
+                const status = Number(e?.status) || 0;
+                if (status === 401 || status === 403 || status === 404) {
+                    this.stopHpSync();
+                    return;
+                }
+                console.warn('[PARTY] синхронизация HP:', e?.message || e);
+            } finally {
+                this._hpBusy = false;
+            }
+        },
+
+
+        /* ---------------------------------------------------------- */
+        /* UI                                                          */
+        /* ---------------------------------------------------------- */
+
+        /** Кнопка «Пати» в FAB-меню (modules/auction.js — тот же паттерн). */
+        init() {
+            // Перезапуск скрипта (single-instance guard в main.js) не убивает
+            // таймеры старого инстанса: два интервала HP и два observer'а =
+            // двойной POST state на наш сервер. v11.6.3c: destroy() гасит и
+            // интервал, и PerformanceObserver; stopHpSync() — фолбэк для
+            // инстанса, поднятого старой версией скрипта.
+            const prev = G.__LEGION__?.Party;
+            if (prev && prev !== this) {
+                try {
+                    if (typeof prev.destroy === 'function') prev.destroy();
+                    else prev.stopHpSync?.();
+                } catch (e) {}
+            }
+
+            // v11.6.6: пытаемся навеситься на живой канал игры как можно
+            // раньше — до того, как LGLiveLink переоткроется (смена вкладки,
+            // реконнект). Если он откроется после нашего boot, событие `me`
+            // пойдёт уже в _onHeroUpdate без запросов к /api/me.
+            this._hookLiveLink();
+
+            const btn = document.getElementById(DOM_IDS.btnParty) || document.getElementById('btn-party');
+            btn?.addEventListener('click', () => this.open());
+
+            // Скрипт мог загрузиться при уже активной пати (перезагрузка
+            // страницы, повторная инъекция): панель поднимаем сразу.
+            if (this._readState()) this.startHpSync();
+        }
+    };
+
+    // ===== src/modules/party/hud.js =====
+    // ============================================================
+    // Party — часть hud.js (v11.7.2.1)
+    // ============================================================
+Object.assign(Party, {
+
 
         /* ---------------------------------------------------------- */
         /* HP-панель и синхронизация состояния (шаг 2, v11.6.0b)      */
@@ -15995,6 +16638,7 @@ const PocketCity = (() => {
             return hud;
         },
 
+
         _hideHud() {
             const hud = document.getElementById(this.HUD_ID);
             if (hud) {
@@ -16002,6 +16646,7 @@ const PocketCity = (() => {
                 try { hud.remove(); } catch (e) {}
             }
         },
+
 
         /**
          * Применяет сохранённую позицию HUD {left, top}. Вызывается при
@@ -16031,6 +16676,7 @@ const PocketCity = (() => {
             this._clampHud(el);
         },
 
+
         /**
          * Возвращает HUD в пределы окна (ТЗ 11.6.0g-2 п.6): left/top
          * ограничиваются так, чтобы правый/нижний край не выходил за экран.
@@ -16059,6 +16705,7 @@ const PocketCity = (() => {
             el.style.right = 'auto';
             el.style.bottom = 'auto';
         },
+
 
         /**
          * Перетаскивание за заголовок (ТЗ 11.6.0g-2 п.2–3).
@@ -16130,6 +16777,7 @@ const PocketCity = (() => {
             });
         },
 
+
         /**
          * HP-панель создаётся лениво внутри HUD-контейнера (v11.6.0g-2) и
          * живёт до перезагрузки страницы. Тёмный фон и скругления — класс
@@ -16157,6 +16805,7 @@ const PocketCity = (() => {
             return el;
         },
 
+
         /**
          * Делегированный клик по кнопке «Хил» (v11.6.0d).
          *
@@ -16178,6 +16827,7 @@ const PocketCity = (() => {
             });
         },
 
+
         _hidePanel() {
             const el = document.getElementById(this.PANEL_ID);
             if (el) {
@@ -16185,6 +16835,7 @@ const PocketCity = (() => {
                 try { el.remove(); } catch (e) {}
             }
         },
+
 
         /**
          * Перерисовка списка «ник: hp/maxHp» с цветовой полоской:
@@ -16282,7 +16933,15 @@ const PocketCity = (() => {
                 this._syncLogPanel();
                 this._syncChatPanel();
             }
-        },
+        }
+    });
+
+    // ===== src/modules/party/feed.js =====
+    // ============================================================
+    // Party — часть feed.js (v11.7.2.1)
+    // ============================================================
+Object.assign(Party, {
+
 
         /* ---------------------------------------------------------- */
         /* Журнал боя (шаг 3, v11.6.0c)                               */
@@ -16305,6 +16964,7 @@ const PocketCity = (() => {
             this._prevMe = null;
             this._logBodyEl = null;
         },
+
 
         /**
          * Панель журнала создаётся лениво внутри HUD-контейнера (v11.6.0g-2):
@@ -16348,6 +17008,7 @@ const PocketCity = (() => {
             return el;
         },
 
+
         /**
          * Раньше ставил журнал вплотную под HP-панелью вручную (top из
          * getBoundingClientRect). С v11.6.0g-2 оба блока лежат в общем
@@ -16358,6 +17019,7 @@ const PocketCity = (() => {
         _positionLogPanel() {
             this._applyHudPosition();
         },
+
 
         /**
          * Показывает журнал вместе с HP-панелью и запускает догрузку.
@@ -16379,6 +17041,7 @@ const PocketCity = (() => {
             if (this._logOpen) this._pollLog();
         },
 
+
         /** ▾/▸ и видимость тела журнала без полной перерисовки панели. */
         _applyLogOpenState() {
             const el = document.getElementById(this.LOG_PANEL_ID);
@@ -16392,6 +17055,7 @@ const PocketCity = (() => {
             }
         },
 
+
         /**
          * Свернуть/развернуть журнал. Свёрнутый не опрашивает сервер
          * (экономия трафика), при разворачивании сразу догоняем пропущенное
@@ -16402,6 +17066,7 @@ const PocketCity = (() => {
             this._applyLogOpenState();
             if (this._logOpen) this._pollLog();
         },
+
 
         /**
          * GET /party/:id/log: since=_logSince > 0 — догрузка новых строк,
@@ -16459,6 +17124,7 @@ const PocketCity = (() => {
             }
         },
 
+
         /** Плейсхолдер «Пока пусто» и сброс скролла. */
         _clearLog() {
             const body = this._logBodyEl
@@ -16467,6 +17133,7 @@ const PocketCity = (() => {
             body.innerHTML = '<div class="party-log-empty" style="color:#888;">Пока пусто</div>';
             body.scrollTop = 0;
         },
+
 
         /** Дописывает события в конец; при переполнении — автоскролл вниз. */
         _appendLogEvents(events) {
@@ -16487,6 +17154,7 @@ const PocketCity = (() => {
             if (body.scrollHeight > body.clientHeight) body.scrollTop = body.scrollHeight;
         },
 
+
         /**
          * Строка журнала: [HH:MM] login: text.
          * textContent, а не innerHTML: текст приходит от других игроков.
@@ -16499,6 +17167,125 @@ const PocketCity = (() => {
             row.textContent = `[${Utils.formatClock(ev?.createdAt)}] ${ev?.login || '?'}: ${ev?.text || ''}`;
             return row;
         },
+
+
+        /**
+         * Сравнивает два «живых» снимка /api/me и возвращает события журнала.
+         *
+         * Правила (ТЗ 11.6.0c):
+         *   • quest null -> объект => quest_start;
+         *   • quest объект -> null => quest_end;
+         *   • ghost false -> true ИЛИ hp стал 0 => death (ровно одно событие);
+         *   • hp вырос => heal с дельтой;
+         *   • hp уменьшился => damage с дельтой (v11.6.0c.1).
+         *
+         * prev === null (первый тик после входа в пати) событий не даёт:
+         * состояние «до» неизвестно, а quest_start на входе в пати был бы ложным.
+         *
+         * @param {{hp: number|null, quest: object|null, ghost: boolean, role: string}|null} prev
+         * @param {{hp: number|null, quest: object|null, ghost: boolean, role: string}} cur
+         * @returns {Array<{type: string, text: string}>}
+         */
+        _detectLogEvents(prev, cur) {
+            const events = [];
+            if (!prev || !cur) return events;
+
+            const prevQuest = prev.quest || null;
+            const curQuest = cur.quest || null;
+            if (!prevQuest && curQuest) {
+                events.push({ type: 'quest_start', text: 'Вошёл в поход' });
+            } else if (prevQuest && !curQuest) {
+                events.push({ type: 'quest_end', text: 'Вышел из похода' });
+            }
+
+            const prevHp = (typeof prev.hp === 'number' && Number.isFinite(prev.hp)) ? prev.hp : null;
+            const hp = (typeof cur.hp === 'number' && Number.isFinite(cur.hp)) ? cur.hp : null;
+
+            // Гибель: игра ставит ghost, но hp может прийти нулём раньше флага.
+            // Оба признака в одном тике дают ОДНО событие, а не два.
+            if ((!prev.ghost && cur.ghost) || (prevHp !== null && prevHp > 0 && hp === 0)) {
+                events.push({ type: 'death', text: 'Погиб' });
+            }
+
+            if (prevHp !== null && hp !== null && hp > prevHp) {
+                events.push({ type: 'heal', text: `HP +${hp - prevHp}` });
+            }
+
+            // Урон (ТЗ 11.6.0c.1). Игра пошаговая: урон — дискретное событие,
+            // поэтому «HP -N» соответствует одному удару, спама быть не должно.
+            // Не логируем:
+            //   • prevHp === 0 — смерть/призрак уже описаны событием death;
+            //   • prev.ghost — первый тик после воскрешения: игра сбрасывает hp
+            //     с 0 на боевое значение, это не боевой урон.
+            // Летальный удар (hp > 0 -> 0) даёт damage + death: так в журнале
+            // видно и величину последнего удара, и сам факт гибели.
+            if (!prev.ghost && prevHp !== null && hp !== null && prevHp > hp && prevHp > 0) {
+                events.push({ type: 'damage', text: `HP -${prevHp - hp}` });
+            }
+
+            return events;
+        },
+
+
+        /**
+         * POST /party/:id/log. Возвращает false, если сессия мертва (401):
+         * дальше в этом тике отправлять события бессмысленно.
+         */
+        async _postLogEvent(type, text) {
+            // 401 предыдущего события мог уже сбросить состояние пати.
+            if (!this._readState()) return false;
+            try {
+                await this._request('POST', this._partyPath('log'), { body: { type, text } });
+                return true;
+            } catch (e) {
+                console.warn('[PARTY] журнал: POST не удался:', e?.message || e);
+                return Number(e?.status) !== 401;
+            }
+        },
+
+
+        /* ---------------------------------------------------------- */
+        /* Взаимный хил (шаг 4, v11.6.0d)                              */
+        /* ---------------------------------------------------------- */
+
+        /**
+         * «Лечение» союзника: копируем команду похода «лечить @ник» в буфер обмена.
+         *
+         * v11.7.0: заменено с автовставки на надёжное копирование в буфер (как в боевом ассистенте).
+         *
+         * @param {string} targetLogin ник цели из data-party-heal
+         * @param {HTMLButtonElement|null} button кнопка (кратковременно меняется на «✓»)
+         */
+        _healMember(targetLogin, button) {
+            const target = String(targetLogin || '').trim();
+            if (!target) return;
+
+            const healCommand = `лечить @${target}`;
+            const ok = typeof Utils !== 'undefined' && typeof Utils.copyText === 'function'
+                ? Utils.copyText(healCommand)
+                : false;
+
+            if (ok) {
+                if (typeof UI !== 'undefined' && typeof UI.showToast === 'function') {
+                    UI.showToast(`Команда «${healCommand}» скопирована!`, false);
+                }
+                if (button && button.isConnected) {
+                    button.classList.add('copied');
+                    button.textContent = '✓';
+                    setTimeout(() => {
+                        if (button && button.isConnected) {
+                            button.classList.remove('copied');
+                            button.textContent = '❤';
+                        }
+                    }, 1200);
+                }
+            } else {
+                if (typeof UI !== 'undefined' && typeof UI.showToast === 'function') {
+                    UI.showToast(`Не удалось скопировать: ${healCommand}`, true);
+                }
+            }
+        },
+
 
         /* ---------------------------------------------------------- */
         /* Чат пати в RAM (v11.7.0)                                    */
@@ -16571,6 +17358,7 @@ const PocketCity = (() => {
             return el;
         },
 
+
         _setChatCollapsed(collapsed) {
             this._chatCollapsed = !!collapsed;
             if (!this._chatCollapsed) {
@@ -16581,6 +17369,7 @@ const PocketCity = (() => {
             }
             this._applyChatCollapsedState();
         },
+
 
         _applyChatCollapsedState() {
             const el = document.getElementById(this.CHAT_PANEL_ID);
@@ -16602,6 +17391,7 @@ const PocketCity = (() => {
                 this._scrollChatToBottom();
             }
         },
+
 
         async _sendChatMessage(text) {
             const party = this._readState();
@@ -16646,6 +17436,7 @@ const PocketCity = (() => {
                 }
             }
         },
+
 
         async _pollChat() {
             if (this._chatBusy) {
@@ -16750,6 +17541,7 @@ const PocketCity = (() => {
             }
         },
 
+
         /**
          * v11.7.0: перерисовать ленту чата.
          *
@@ -16765,6 +17557,7 @@ const PocketCity = (() => {
             this._renderChatMessages();
             this._applyChatCollapsedState();
         },
+
 
         _renderChatMessages() {
             const party = this._readState();
@@ -16801,12 +17594,14 @@ const PocketCity = (() => {
             this._scrollChatToBottom();
         },
 
+
         _scrollChatToBottom() {
             const body = this._chatBodyEl || document.querySelector('.party-chat-body');
             if (body) {
                 body.scrollTop = body.scrollHeight;
             }
         },
+
 
         _syncChatPanel() {
             const party = this._readState();
@@ -16822,6 +17617,7 @@ const PocketCity = (() => {
             this._pollChat();
         },
 
+
         _hideChatPanel() {
             const el = document.getElementById(this.CHAT_PANEL_ID);
             if (el) {
@@ -16835,6 +17631,7 @@ const PocketCity = (() => {
             this._chatBodyEl = null;
         },
 
+
         _resetChat() {
             this._chatMessages = [];
             this._chatSince = 0;
@@ -16842,6 +17639,7 @@ const PocketCity = (() => {
             this._chatBusy = false;
             this._hideChatPanel();
         },
+
 
         /**
          * v11.7.0: таймер опроса чата (CHAT_POLL_MS), независимый от HP-тика.
@@ -16865,6 +17663,7 @@ const PocketCity = (() => {
             }, this.CHAT_POLL_MS);
         },
 
+
         /** v11.7.0: остановить опрос чата (выход из пати, 401, destroy). */
         _stopChatPoll() {
             if (this._chatPollTimer) {
@@ -16873,6 +17672,7 @@ const PocketCity = (() => {
             }
             this._chatRepoll = false;
         },
+
 
         /**
          * v11.7.0: мгновенный опрос при возврате фокуса на окно/вкладку.
@@ -16893,6 +17693,7 @@ const PocketCity = (() => {
             document.addEventListener('visibilitychange', this._chatVisibilityHandler);
         },
 
+
         /** v11.7.0: снять слушатели focus/visibilitychange (destroy). */
         _unbindChatFocusSync() {
             if (!this._chatFocusBound) return;
@@ -16901,275 +17702,15 @@ const PocketCity = (() => {
             try { document.removeEventListener('visibilitychange', this._chatVisibilityHandler); } catch (e) {}
             this._chatFocusHandler = null;
             this._chatVisibilityHandler = null;
-        },
+        }
+    });
 
-        /**
-         * Запускает синхронизацию HP: отправляем свой hp/maxHp и перерисовываем
-         * общую панель из GET /party/:id/state.
-         *
-         * v11.6.3c: тик запускается по событию (ответ игры на /api/me, /api/qact)
-         * через PerformanceObserver; интервал HP_SYNC_MS (30 с) — только фолбэк.
-         * v11.6.6: основной триггер — событие `me` из LGLiveLink (см.
-         * _onHeroUpdate); observer поднимается только как резерв.
-         * Повторный вызов безопасен: второй интервал и observer не создаются.
-         * Вызывается из _writeState() (создали/вошли) и init() (перезагрузка).
-         */
-        startHpSync() {
-            if (!this._readState()) {
-                // Не в пати — панель не нужна.
-                this.stopHpSync();
-                return;
-            }
+    // ===== src/modules/party/modal.js =====
+    // ============================================================
+    // Party — часть modal.js (v11.7.2.1)
+    // ============================================================
+Object.assign(Party, {
 
-            // v11.6.6: сначала вешаем хук на живой канал игры (он же снимает
-            // флаг «мёртв» после возможного destroy старого инстанса), и
-            // только потом решаем, нужен ли PerformanceObserver-фолбэк.
-            this._hookLiveLink();
-
-            // v11.7.0: чат опрашиваем своим таймером и ДО проверки _hpTimer —
-            // иначе участник, у которого нет своих HP-тиков (не лидер, нет
-            // запросов к игре), не увидел бы новых сообщений до отправки
-            // своего или до открытия модалки пати.
-            this._startChatPoll();
-
-            if (this._hpTimer) return;
-
-            this._ensurePanel();
-            // v11.6.3c: сначала подписываемся на запросы игры, потом ставим
-            // интервал-фолбэк — так первый ответ /api/me не будет пропущен.
-            this._startHpObserver();
-            this._hpTimer = setInterval(() => { this._hpTick(); }, this.HP_SYNC_MS);
-            // Первый тик — сразу, иначе панель пустует до первого запроса игры.
-            this._hpTick();
-        },
-
-        /**
-         * v11.6.3c: штатный триггер HP-синхронизации.
-         *
-         * PerformanceObserver читает resource-записи страницы (включая уже
-         * случившиеся — buffered) и дергает _hpTick() на запросы игры,
-         * меняющие состояние героя:
-         *   • /api/me   — снимок hp/maxHp/quest/ghost/role;
-         *   • /api/qact — действия в походе (удар, шаг, каст хила).
-         * Серии запросов при загрузке страницы гасит троттлинг в _hpTick().
-         */
-        _startHpObserver() {
-            if (this._perfObserver) return; // уже слушаем
-            // v11.6.6: канал игры подтверждён событием `me` — observer не нужен,
-            // HP приходит по живому потоку без наших запросов к /api/me.
-            if (this._liveLinkHooked && this._liveLinkSeen) {
-                dbg('[PARTY] HP: источник — LGLiveLink, PerformanceObserver не запускаем');
-                return;
-            }
-            if (typeof PerformanceObserver !== 'function') {
-                console.warn('[LGU] PerformanceObserver не поддерживается — HP обновляется по таймеру');
-                return;
-            }
-
-            this._perfObserver = new PerformanceObserver((list) => {
-                for (const entry of list.getEntries()) {
-                    // includes, а не ===: name — полный URL вида
-                    // https://legiongame.gg/c/<канал>/api/me?...
-                    // Лишние совпадения (/api/members и т.п.) отсекает
-                    // троттлинг: лишний тик не чаще раза в HP_TICK_MIN_MS.
-                    if (entry.name.includes('/api/me') || entry.name.includes('/api/qact')) {
-                        this._hpTick();
-                        break; // одной пачки записей достаточно для одного тика
-                    }
-                }
-            });
-
-            try {
-                // buffered: true — догоняем записи, случившиеся до observe()
-                // (первый экран игры уже успел запросить /api/me).
-                this._perfObserver.observe({ type: 'resource', buffered: true });
-            } catch (e) {
-                console.warn('[LGU] PerformanceObserver не поддерживается', e);
-                // observe() не поднялся — остаёмся на интервале-фолбэке.
-                this._perfObserver = null;
-            }
-        },
-
-        /* ---------------------------------------------------------- */
-        /* Живой канал игры (v11.6.6)                                  */
-        /* ---------------------------------------------------------- */
-
-        /**
-         * v11.6.6: подписка на событие `me` живого канала игры.
-         *
-         * Раньше HP-панель обновлялась по PerformanceObserver: мы замечали
-         * запрос игры к /api/me и делали СВОЙ /api/me, чтобы узнать hp.
-         * Теперь игра сама присылает полный стейт героя (hero.hpNow /
-         * hero.stats.hp) в SSE-событии `me` — второй запрос не нужен.
-         *
-         * LGLiveLink хранит свой инстанс в замыкании site-live.js, поэтому
-         * единственная точка доступа — обёртка его `open()`: при каждом
-         * (пере)открытии канала подписываемся на `me` у нового инстанса.
-         *
-         * Хук идемпотентен: повторные startHpSync()/init() второй обёртки
-         * не создают. Если LGLiveLink нет (старая версия сайта) — возвращаем
-         * false, и модуль остаётся на PerformanceObserver (см. _startHpObserver).
-         *
-         * @returns {boolean} хук стоит (или уже стоял) и события доступны
-         */
-        _hookLiveLink() {
-            if (this._liveLinkUnsubscribe) {
-                this._liveLinkHooked = true;
-                this._liveLinkDead = false;
-                return true;
-            }
-
-            // v11.7.2.1: единственный хук LGLiveLink.open живёт в
-            // core/live-link.js. Здесь только подписка на событие `me`.
-            this._liveLinkDead = false;
-            this._liveLinkUnsubscribe = LiveLinkBridge.subscribe((hero) => {
-                this._onHeroUpdate(hero);
-            });
-            this._liveLinkHooked = true;
-            dbg('[PARTY] HP: подписались на LGLiveLink `me` через LiveLinkBridge');
-            return true;
-        },
-
-        /** Снять подписку (destroy при перезапуске скрипта). */
-        _unhookLiveLink() {
-            if (this._liveLinkUnsubscribe) {
-                try { this._liveLinkUnsubscribe(); } catch (e) {}
-                this._liveLinkUnsubscribe = null;
-            }
-            this._liveLinkHooked = false;
-        },
-
-        /**
-         * v11.6.6: новое состояние героя из события `me` LGLiveLink.
-         *
-         * data героя — полный объект (как в GET /api/me): hpNow, stats.hp,
-         * ghost, role. Состояния похода (ql) в `me` НЕТ — оно идёт отдельным
-         * событием `q`, поэтому quest берём из прошлого снимка: иначе каждый
-         * тик выглядел бы как «вышел из похода» (ложный quest_end).
-         *
-         * Снимок сразу становится _prevMe (до await'ов): параллельные
-         * события не должны дважды отправлять одно и то же событие журнала.
-         * @param {object} hero hero из JSON события `me`
-         */
-        async _onHeroUpdate(hero) {
-            if (this._liveLinkDead) return;
-            if (!hero || typeof hero !== 'object') return;
-            if (!this._readState()) return;
-
-            // Первое событие подтверждает, что канал живой: резервный
-            // PerformanceObserver (если он успел подняться) больше не нужен.
-            if (!this._liveLinkSeen) {
-                this._liveLinkSeen = Date.now();
-                this._stopHpObserver();
-            }
-
-            const prev = this._prevMe;
-            const hpRaw = Number(hero.hpNow);
-            // stats.hp — максимум (docs/API.md); hpMax — фолбэк для старых
-            // ответов, где максимум лежит в hero.hpMax.
-            const maxRaw = Number(hero.stats && hero.stats.hp !== undefined ? hero.stats.hp : hero.hpMax);
-            const hp = Number.isFinite(hpRaw) ? hpRaw : (prev ? prev.hp : null);
-            const maxHp = (Number.isFinite(maxRaw) && maxRaw > 0) ? maxRaw : (prev ? prev.maxHp ?? null : null);
-
-            const next = {
-                hp,
-                maxHp,
-                quest: prev ? prev.quest ?? null : null,
-                ghost: hero.ghost === true,
-                role: hero.role || (prev ? prev.role : 'unknown')
-            };
-
-            // Журнал боя: те же правила, что в _hpTick(). Снимок пришёл из
-            // живого канала, поэтому death/heal/damage по нему валидны.
-            const events = prev ? this._detectLogEvents(prev, next) : [];
-            this._prevMe = next; // до await: защита от двойной отправки
-
-            // 1. Панель — сразу, по кэшу состояний, без запросов.
-            this._patchSelfHp(next.hp, next.maxHp);
-            // 2. Стейт на наш сервер (POST + GET) — «как обычно», но с
-            //    готовым снимком: /api/me не запрашиваем. Внутри _hpTick()
-            //    живёт троттлинг HP_TICK_MIN_MS, поэтому серия `me`-событий
-            //    боя не превратится в серию запросов.
-            this._hpTick(next).catch((e) => {
-                console.warn('[PARTY] синхронизация HP (live):', e?.message || e);
-            });
-
-            // 3. События журнала — последовательно: id в БД должны идти по порядку.
-            for (const ev of events) {
-                if (this._liveLinkDead) return;
-                if (!(await this._postLogEvent(ev.type, ev.text))) break;
-                if (!this._readState()) return;
-            }
-        },
-
-        /**
-         * v11.6.6: мгновенная перерисовка своей строки по кэшу состояний.
-         *
-         * GET /party/:id/state не нужен: берём последний ответ сервера
-         * (_lastStates) и подменяем в нём свой hp/maxHp. Если кэша ещё нет
-         * (первый тик не ответил), рисуем одну свою строку — панель не
-         * должна пустовать до ответа нашего сервера.
-         *
-         * Одинаковые значения пропускаем: событие `me` приходит и на монеты
-         * или очередь действий, герой при этом не меняется.
-         * @param {number|null} hp
-         * @param {number|null} maxHp
-         */
-        _patchSelfHp(hp, maxHp) {
-            if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return;
-            if (this._lastSelfHp && this._lastSelfHp.hp === hp && this._lastSelfHp.maxHp === maxHp) return;
-            this._lastSelfHp = { hp, maxHp };
-
-            const state = this._readState();
-            if (!state) return;
-            const selfLogin = String(state.login || this._cachedLogin || '').toLowerCase();
-            if (!selfLogin) return;
-
-            const list = Array.isArray(this._lastStates) ? this._lastStates.slice() : [];
-            const idx = list.findIndex((s) => String(s?.login || '').toLowerCase() === selfLogin);
-            if (idx >= 0) {
-                list[idx] = { ...list[idx], login: list[idx].login || selfLogin, hp, maxHp };
-            } else {
-                list.push({ login: selfLogin, hp, maxHp });
-            }
-            this._lastStates = list;
-            // skipLog: журнал опрашивает тик синхронизации; иначе каждое
-            // событие `me` (а их в бою много) давало бы GET /party/:id/log.
-            this._renderPanel(list, { skipLog: true });
-        },
-
-        /** v11.6.3c: отключить observer (выход, 401, перезапуск скрипта). */
-        _stopHpObserver() {
-            if (this._perfObserver) {
-                try { this._perfObserver.disconnect(); } catch (e) {}
-                this._perfObserver = null;
-            }
-        },
-
-        /**
-         * Остановить интервал, observer и скрыть панели (выход, 401, перезапуск).
-         */
-        stopHpSync() {
-            // v11.7.0: вышли из пати (или 401) — опрос чата тоже не нужен.
-            this._stopChatPoll();
-            if (this._hpTimer) {
-                clearInterval(this._hpTimer);
-                this._hpTimer = null;
-            }
-            this._stopHpObserver();
-            // v11.6.6: кэш панели и признак живого канала сбрасываем — при
-            // следующем входе в пати observer снова подстрахует до первого `me`.
-            this._lastStates = null;
-            this._lastSelfHp = null;
-            this._liveLinkSeen = false;
-            this._hidePanel();
-            // leave/401: журнал прошлой пати очищается и прячется.
-            this._hideLogPanel();
-            // leave/401: чат прошлой пати очищается и прячется.
-            this._resetChat();
-            // Скрыть и удалить весь HUD-контейнер
-            this._hideHud();
-        },
 
         /**
          * v11.6.3c: полное выключение модуля (shutdown() в main.js).
@@ -17204,253 +17745,6 @@ const PocketCity = (() => {
             document.querySelectorAll('.party-modal').forEach(el => el.remove());
         },
 
-        /**
-         * Сравнивает два «живых» снимка /api/me и возвращает события журнала.
-         *
-         * Правила (ТЗ 11.6.0c):
-         *   • quest null -> объект => quest_start;
-         *   • quest объект -> null => quest_end;
-         *   • ghost false -> true ИЛИ hp стал 0 => death (ровно одно событие);
-         *   • hp вырос => heal с дельтой;
-         *   • hp уменьшился => damage с дельтой (v11.6.0c.1).
-         *
-         * prev === null (первый тик после входа в пати) событий не даёт:
-         * состояние «до» неизвестно, а quest_start на входе в пати был бы ложным.
-         *
-         * @param {{hp: number|null, quest: object|null, ghost: boolean, role: string}|null} prev
-         * @param {{hp: number|null, quest: object|null, ghost: boolean, role: string}} cur
-         * @returns {Array<{type: string, text: string}>}
-         */
-        _detectLogEvents(prev, cur) {
-            const events = [];
-            if (!prev || !cur) return events;
-
-            const prevQuest = prev.quest || null;
-            const curQuest = cur.quest || null;
-            if (!prevQuest && curQuest) {
-                events.push({ type: 'quest_start', text: 'Вошёл в поход' });
-            } else if (prevQuest && !curQuest) {
-                events.push({ type: 'quest_end', text: 'Вышел из похода' });
-            }
-
-            const prevHp = (typeof prev.hp === 'number' && Number.isFinite(prev.hp)) ? prev.hp : null;
-            const hp = (typeof cur.hp === 'number' && Number.isFinite(cur.hp)) ? cur.hp : null;
-
-            // Гибель: игра ставит ghost, но hp может прийти нулём раньше флага.
-            // Оба признака в одном тике дают ОДНО событие, а не два.
-            if ((!prev.ghost && cur.ghost) || (prevHp !== null && prevHp > 0 && hp === 0)) {
-                events.push({ type: 'death', text: 'Погиб' });
-            }
-
-            if (prevHp !== null && hp !== null && hp > prevHp) {
-                events.push({ type: 'heal', text: `HP +${hp - prevHp}` });
-            }
-
-            // Урон (ТЗ 11.6.0c.1). Игра пошаговая: урон — дискретное событие,
-            // поэтому «HP -N» соответствует одному удару, спама быть не должно.
-            // Не логируем:
-            //   • prevHp === 0 — смерть/призрак уже описаны событием death;
-            //   • prev.ghost — первый тик после воскрешения: игра сбрасывает hp
-            //     с 0 на боевое значение, это не боевой урон.
-            // Летальный удар (hp > 0 -> 0) даёт damage + death: так в журнале
-            // видно и величину последнего удара, и сам факт гибели.
-            if (!prev.ghost && prevHp !== null && hp !== null && prevHp > hp && prevHp > 0) {
-                events.push({ type: 'damage', text: `HP -${prevHp - hp}` });
-            }
-
-            return events;
-        },
-
-        /**
-         * POST /party/:id/log. Возвращает false, если сессия мертва (401):
-         * дальше в этом тике отправлять события бессмысленно.
-         */
-        async _postLogEvent(type, text) {
-            // 401 предыдущего события мог уже сбросить состояние пати.
-            if (!this._readState()) return false;
-            try {
-                await this._request('POST', this._partyPath('log'), { body: { type, text } });
-                return true;
-            } catch (e) {
-                console.warn('[PARTY] журнал: POST не удался:', e?.message || e);
-                return Number(e?.status) !== 401;
-            }
-        },
-
-        /**
-         * Один такт синхронизации: /api/me -> POST state -> GET state -> рендер.
-         *
-         * Запускается событием `me` LGLiveLink (v11.6.6), событием
-         * PerformanceObserver (ответ игры на /api/me или /api/qact) и
-         * фолбэк-интервалом HP_SYNC_MS; не чаще HP_TICK_MIN_MS.
-         *
-         * v11.6.6: meOverride — готовый снимок героя из события `me`
-         * (см. _onHeroUpdate). С ним шаг 1 (/api/me) пропускается, а шаг 1a
-         * (детектор журнала) не нужен: снимок уже сравнён и записан в
-         * _prevMe вызывающей стороной.
-         *
-         * Ошибки сети и валидации намеренно «тихие» (console.warn): панель
-         * обновляется часто, тосты на каждую ошибку были бы невыносимы.
-         * Исключение — 401: он означает кик/удалённую пати, здесь нужен и
-         * тост, и полный локальный сброс (его делает _request()).
-         */
-        async _hpTick(meOverride = null) {
-            // v11.6.3c: троттлинг. Observer срабатывает на каждый /api/me, а
-            // игра при загрузке страницы может отдать несколько подряд —
-            // без ограничения это серия POST state + GET state на наш сервер.
-            const now = Date.now();
-            if (this._lastHpTick && now - this._lastHpTick < this.HP_TICK_MIN_MS) return; // Не чаще раза в 3 секунды
-            this._lastHpTick = now;
-
-            // Предыдущий тик ещё ждёт сеть (медленный сервер) — второй не нужен.
-            if (this._hpBusy) return;
-            const party = this._readState();
-            if (!party || !party.groupId || !party.sessionId) {
-                this.stopHpSync();
-                return;
-            }
-            const reqPartyId = party.groupId;
-            const reqSessionId = party.sessionId;
-
-            const path = `/party/${encodeURIComponent(reqPartyId)}/state`;
-            this._hpBusy = true;
-            try {
-                // 1. Свой HP из игры. v11.6.6: если снимок пришёл событием
-                //    `me` LGLiveLink (_onHeroUpdate), /api/me не запрашиваем.
-                //    Без снимка — обычный GET /api/me; если он недоступен,
-                //    стейт не отправляем, панель строится по данным сервера.
-                const me = meOverride || await this._fetchMe();
-
-                // 1a. Детектор журнала — только по «живому» снимку /api/me.
-                //     Фолбэк (live:false) не должен выглядеть как quest_end/death.
-                //     v11.6.6: у снимка из LGLiveLink флага live нет — события
-                //     уже разобраны в _onHeroUpdate, повторять их нельзя.
-                if (me.live) {
-                    const events = this._detectLogEvents(this._prevMe, me);
-                    for (const ev of events) {
-                        // Последовательно: id в БД должны идти в порядке событий.
-                        if (!(await this._postLogEvent(ev.type, ev.text))) break;
-                    }
-                    // _prevMe обновляем даже при ошибке сети: иначе одно и то же
-                    // событие отправлялось бы каждый тик.
-                    this._prevMe = { hp: me.hp, maxHp: me.maxHp, quest: me.quest, ghost: me.ghost, role: me.role };
-                    // 401 внутри POST уже сбросил локальное состояние.
-                    if (!this._readState()) return;
-                }
-
-                if (me.hp !== null && me.maxHp !== null && me.maxHp > 0) {
-                    try {
-                        // 2. POST — тихо: ошибка не должна спамить пользователя.
-                        await this._request('POST', path, {
-                            body: { hp: me.hp, maxHp: me.maxHp }
-                        });
-                    } catch (e) {
-                        console.warn('[PARTY] не удалось отправить HP:', e?.message || e);
-                        // 401/403/404 уже обработан в _request(): стейт сброшен, панель
-                        // скрыта, тост показан — дальше GET бессмыслен.
-                        const status = Number(e?.status) || 0;
-                        if (status === 401 || status === 403 || status === 404) return;
-                    }
-                }
-
-                // 3. GET всех стейтов -> перерисовка панели.
-                const res = await this._request('GET', path);
-                // Пока ждали ответ, могли выйти из пати — тогда рендер не нужен.
-                const cur = this._readState();
-                if (!cur || cur.groupId !== reqPartyId || cur.sessionId !== reqSessionId) {
-                    this.stopHpSync();
-                    return;
-                }
-                // v11.6.6: кэш состояний — по нему _patchSelfHp() мгновенно
-                // перерисовывает свою строку на событиях `me`.
-                this._lastStates = Array.isArray(res?.states) ? res.states : null;
-                this._renderPanel(res?.states);
-            } catch (e) {
-                const status = Number(e?.status) || 0;
-                if (status === 401 || status === 403 || status === 404) {
-                    this.stopHpSync();
-                    return;
-                }
-                console.warn('[PARTY] синхронизация HP:', e?.message || e);
-            } finally {
-                this._hpBusy = false;
-            }
-        },
-
-        /* ---------------------------------------------------------- */
-        /* Взаимный хил (шаг 4, v11.6.0d)                              */
-        /* ---------------------------------------------------------- */
-
-        /**
-         * «Лечение» союзника: копируем команду похода «лечить @ник» в буфер обмена.
-         *
-         * v11.7.0: заменено с автовставки на надёжное копирование в буфер (как в боевом ассистенте).
-         *
-         * @param {string} targetLogin ник цели из data-party-heal
-         * @param {HTMLButtonElement|null} button кнопка (кратковременно меняется на «✓»)
-         */
-        _healMember(targetLogin, button) {
-            const target = String(targetLogin || '').trim();
-            if (!target) return;
-
-            const healCommand = `лечить @${target}`;
-            const ok = typeof Utils !== 'undefined' && typeof Utils.copyText === 'function'
-                ? Utils.copyText(healCommand)
-                : false;
-
-            if (ok) {
-                if (typeof UI !== 'undefined' && typeof UI.showToast === 'function') {
-                    UI.showToast(`Команда «${healCommand}» скопирована!`, false);
-                }
-                if (button && button.isConnected) {
-                    button.classList.add('copied');
-                    button.textContent = '✓';
-                    setTimeout(() => {
-                        if (button && button.isConnected) {
-                            button.classList.remove('copied');
-                            button.textContent = '❤';
-                        }
-                    }, 1200);
-                }
-            } else {
-                if (typeof UI !== 'undefined' && typeof UI.showToast === 'function') {
-                    UI.showToast(`Не удалось скопировать: ${healCommand}`, true);
-                }
-            }
-        },
-
-        /* ---------------------------------------------------------- */
-        /* UI                                                          */
-        /* ---------------------------------------------------------- */
-
-        /** Кнопка «Пати» в FAB-меню (modules/auction.js — тот же паттерн). */
-        init() {
-            // Перезапуск скрипта (single-instance guard в main.js) не убивает
-            // таймеры старого инстанса: два интервала HP и два observer'а =
-            // двойной POST state на наш сервер. v11.6.3c: destroy() гасит и
-            // интервал, и PerformanceObserver; stopHpSync() — фолбэк для
-            // инстанса, поднятого старой версией скрипта.
-            const prev = G.__LEGION__?.Party;
-            if (prev && prev !== this) {
-                try {
-                    if (typeof prev.destroy === 'function') prev.destroy();
-                    else prev.stopHpSync?.();
-                } catch (e) {}
-            }
-
-            // v11.6.6: пытаемся навеситься на живой канал игры как можно
-            // раньше — до того, как LGLiveLink переоткроется (смена вкладки,
-            // реконнект). Если он откроется после нашего boot, событие `me`
-            // пойдёт уже в _onHeroUpdate без запросов к /api/me.
-            this._hookLiveLink();
-
-            const btn = document.getElementById(DOM_IDS.btnParty) || document.getElementById('btn-party');
-            btn?.addEventListener('click', () => this.open());
-
-            // Скрипт мог загрузиться при уже активной пати (перезагрузка
-            // страницы, повторная инъекция): панель поднимаем сразу.
-            if (this._readState()) this.startHpSync();
-        },
 
         async open() {
             const state = this.partyState();
@@ -17473,6 +17767,7 @@ const PocketCity = (() => {
             // по сети. Ошибка не должна ломать само окно.
             this._refreshMembers(modal).catch((e) => dbg('[PARTY] members:', e));
         },
+
 
         /**
          * Догоняющий запрос ника для пустого состояния (ТЗ 11.6.0a.3).
@@ -17520,11 +17815,13 @@ const PocketCity = (() => {
                 });
         },
 
+
         /** Обрезка groupId для заголовка: первые 8 символов + «…». */
         _shortId(groupId) {
             const id = String(groupId || '');
             return id.length > 8 ? `${id.slice(0, 8)}…` : (id || '—');
         },
+
 
         /** Компактный крестик: правый верхний угол заголовка (h2 = flex). */
         _closeBtn() {
@@ -17532,6 +17829,7 @@ const PocketCity = (() => {
                 style="font-size:16px; padding:4px 8px; line-height:1; margin-left:auto;"
                 title="Закрыть">×</button>`;
         },
+
 
         /** Секция «УЧАСТНИКИ»: список заполняет _refreshMembers(). */
         _membersSection() {
@@ -17542,6 +17840,7 @@ const PocketCity = (() => {
                 </div>
             </div>`;
         },
+
 
         /** Строка участника: «• <login> (вы|owner|member)» + «Кикнуть». */
         _memberRow(member, canKick) {
@@ -17561,6 +17860,7 @@ const PocketCity = (() => {
                         ${kick}
                     </div>`;
         },
+
 
         /** Состояние «нет пати»: создать либо присоединиться по коду приглашения. */
         _modalHtmlEmpty() {
@@ -17591,6 +17891,7 @@ const PocketCity = (() => {
                 </div>
             `;
         },
+
 
         /**
          * Состояние «в пати». owner видит полный код приглашения, ротацию и
@@ -17633,6 +17934,7 @@ const PocketCity = (() => {
             `;
         },
 
+
         /** Перезагружает список участников в уже открытую модалку. */
         async _refreshMembers(modal) {
             const box = modal?.querySelector('#party-members');
@@ -17654,6 +17956,7 @@ const PocketCity = (() => {
                 dbg('[PARTY] members:', e);
             }
         },
+
 
         /**
          * Обёртка для кнопок: блокирует её на время запроса и показывает
@@ -17687,6 +17990,7 @@ const PocketCity = (() => {
             }
         },
 
+
         /** Обработчики состояния «нет пати». */
         _bindEmpty(modal) {
             const errorBox = modal.querySelector('#party-error');
@@ -17711,6 +18015,7 @@ const PocketCity = (() => {
                 }, '...');
             });
         },
+
 
         /** Обработчики состояния «в пати». */
         _bindParty(modal, party) {
@@ -17775,7 +18080,7 @@ const PocketCity = (() => {
                 if (serverOk) UI.showToast('Вы вышли из пати');
             }));
         }
-    };
+    });
 
     // ===== src/modules/addon-presence.js =====
     // ============================================================
@@ -18150,7 +18455,7 @@ const PocketCity = (() => {
     //                                  items[] (en, gear, slot), sk.t (навыки)
     //   POST /api/arena/act         -> { ok, error? }; приглашение — { op: 'inv', who }
     //
-    // Подключается после core/ui.js (SHARED_MODULES в build.js) и не зависит
+    // Подключается после core/ui/* (SHARED_MODULES в build.js) и не зависит
     // от других модулей: состав гильдии запрашивает сам.
     // main.js вызывает init() в boot(), destroy() — в shutdown().
     // ============================================================
@@ -20003,7 +20308,7 @@ const PocketCity = (() => {
     //   - id гильдии берём из G.ME / G.LGGuilds.index(), не чаще 30 c
     //     (index() — сетевой запрос нативного модуля).
     //
-    // Подключается после core/ui.js (SHARED_MODULES в build.js); других
+    // Подключается после core/ui/* (SHARED_MODULES в build.js); других
     // модулей аддона не касается. main.js вызывает init() в boot(),
     // destroy() — в shutdown().
     // ============================================================
@@ -21052,11 +21357,11 @@ const PocketCity = (() => {
     //   core/utils-art.js    -> Utils.getItemArtSvg / getItemArtHtml / getItemName / getItemIcon + декор UI
     //   core/utils.js        -> Utils.copyText / insertToQuestChat / updateOnlinePlayers
     //                           + normalizePos / loadSavedPos / savePos / clampPosition
-    //   core/styles.js -> STYLES
+    //   core/styles/*  -> STYLES (base.js объявляет массив, index.js склеивает)
     //   core/hooks.js  -> перехватчики LGCity / LGAuction / LGQuest
     //   core/live-link.js -> LiveLinkBridge (единый хук LGLiveLink.open)
     //   core/ui-templates.js -> UITemplates (HTML: FAB-меню, модалки, HUD)
-    //   core/ui.js     -> UI
+    //   core/ui/*      -> UI: core.js + settings.js + hud.js + live.js
     //   modules/*      -> BuildSim, HeroPlanner, Auction, Players,
     //                     PocketCity, CombatAssistant, Party, AddonPresence,
     //                     Arena, GuildSummary

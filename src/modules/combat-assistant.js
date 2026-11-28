@@ -21,7 +21,7 @@
     // теперь живёт в modules/pocket-city.js и относится к элитным монстрам
     // (elist/ejoin), см. PocketCity.startCityMonWatch().
     //
-    // Подключается после core/ui.js и modules/pocket-city.js (SHARED_MODULES
+    // Подключается после core/ui/* и modules/pocket-city.js (SHARED_MODULES
     // в build.js). Игровые объекты берём из G (core/constants.js — это
     // unsafeWindow): после @grant window — песочница, LGQuest в ней не виден.
     // ============================================================

@@ -35,7 +35,7 @@
     //                                  items[] (en, gear, slot), sk.t (навыки)
     //   POST /api/arena/act         -> { ok, error? }; приглашение — { op: 'inv', who }
     //
-    // Подключается после core/ui.js (SHARED_MODULES в build.js) и не зависит
+    // Подключается после core/ui/* (SHARED_MODULES в build.js) и не зависит
     // от других модулей: состав гильдии запрашивает сам.
     // main.js вызывает init() в boot(), destroy() — в shutdown().
     // ============================================================
