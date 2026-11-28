@@ -309,7 +309,7 @@ const rebuildUsersStatsTx = db.transaction(() => {
  *
  * @returns {boolean} true, если индекс/таблица в порядке или успешно починены
  */
-export function ensureIndexesHealthy() {
+function ensureIndexesHealthy() {
     const problems = [];
     try {
         const rows = db.query('PRAGMA quick_check').all();
@@ -1391,7 +1391,7 @@ export function addMarketPrices(items) {
  * @param {string[]} itemIds
  * @returns {Record<string, number|null>}
  */
-export function getMedians(itemIds) {
+function getMedians(itemIds) {
     const ids = [];
     for (const raw of Array.isArray(itemIds) ? itemIds : []) {
         const id = typeof raw === 'string' ? raw.trim() : '';
