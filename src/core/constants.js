@@ -87,6 +87,11 @@
      * addonHighlight — подсветка ников пользователей аддона в нативном чате
      * (modules/addon-presence.js). Ключ localStorage намеренно совпадает с
      * LEGION_ADDON_HIGHLIGHT из 11.6.x: выбор пользователей сохраняется.
+     *
+     * v11.7.2.1: сюда же перенесены булевы переключатели, которые раньше
+     * читались напрямую из localStorage: updateNotify, combatAssist,
+     * nativeFab, auctionSound и pocketCityPinned. Имена localStorage-ключей
+     * не менялись — обратная совместимость сохранена.
      * ------------------------------------------------------------
      */
     const DEFAULT_SETTINGS = Object.freeze({
@@ -94,12 +99,25 @@
         citymonGatherEnabled: false,
         citymonGatherSize: 'L',
         addonHighlight: true,
+        // v11.7.2.1: булевы переключатели, которые раньше читались напрямую
+        // из localStorage. Ключи сохранены прежними — выбор пользователей
+        // переживает обновление без миграции.
+        updateNotify: true,
+        combatAssist: true,
+        nativeFab: true,
+        auctionSound: true,
+        pocketCityPinned: false,
     });
     const SETTINGS_KEYS = Object.freeze({
         autoSkipMonsters: 'LEGION_AUTO_SKIP_MONSTERS',
         citymonGatherEnabled: 'LEGION_CITYMON_GATHER_ENABLED',
         citymonGatherSize: 'LEGION_CITYMON_GATHER_SIZE',
         addonHighlight: 'LEGION_ADDON_HIGHLIGHT',
+        updateNotify: 'LEGION_UPDATE_NOTIFY',
+        combatAssist: 'LEGION_COMBAT_ASSIST',
+        nativeFab: 'LEGION_NATIVE_FAB',
+        auctionSound: 'LEGION_AUC_SOUND',
+        pocketCityPinned: 'LEGION_POCKET_CITY_PINNED',
     });
     const Settings = {
         // Есть ли такая настройка в реестре (защита от опечаток в имени).
@@ -110,10 +128,13 @@
         // Исключение доступа (приватный режим / заблокированное хранилище)
         // тоже даёт дефолт, чтобы UI не падал.
         get(name) {
-            const def = Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, name)
-                ? DEFAULT_SETTINGS[name]
-                : false;
-            if (!Settings.has(name)) return def;
+            if (!Settings.has(name)) {
+                // Опечатка в имени не должна молча возвращать false: по логу
+                // сразу видно, какой ключ забыли добавить в реестр.
+                console.warn(`[Settings] Неизвестная настройка: ${name}`);
+                return false;
+            }
+            const def = DEFAULT_SETTINGS[name];
             try {
                 const raw = localStorage.getItem(SETTINGS_KEYS[name]);
                 if (raw === null || raw === '') return def;
@@ -125,7 +146,10 @@
         },
         // Запись настройки: boolean сохраняется 'true'/'false', string — строкой.
         set(name, value) {
-            if (!Settings.has(name)) return false;
+            if (!Settings.has(name)) {
+                console.warn(`[Settings] Неизвестная настройка: ${name}`);
+                return false;
+            }
             try {
                 const val = typeof value === 'boolean' ? (value ? 'true' : 'false') : String(value);
                 localStorage.setItem(SETTINGS_KEYS[name], val);

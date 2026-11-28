@@ -52,5 +52,30 @@
             const m = Math.floor((diff % 3600000) / 60000);
             return `${h}ч ${m}м`;
         },
+        /**
+         * 11.7.2.1: единые часы HH:MM в локальной зоне браузера.
+         * Без аргумента — текущее время; битая дата — «--:--».
+         */
+        formatClock(ts) {
+            const d = (ts === undefined || ts === null || ts === '') ? new Date() : new Date(ts);
+            if (Number.isNaN(d.getTime())) return '--:--';
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            return `${hh}:${mm}`;
+        },
+        /**
+         * 11.7.2.1: длительность/обратный отсчёт MM:SS (или H:MM:SS).
+         * Секунды округляются вверх: на последней секунде таймер показывает
+         * 00:01, а не 00:00 раньше времени.
+         */
+        formatDuration(ms) {
+            const total = Math.max(0, Math.ceil((+ms || 0) / 1000));
+            const h = Math.floor(total / 3600);
+            const m = Math.floor((total % 3600) / 60);
+            const s = total % 60;
+            const mm = String(m).padStart(2, '0');
+            const ss = String(s).padStart(2, '0');
+            return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+        },
     };
     Object.assign(Utils, UtilsFormat);

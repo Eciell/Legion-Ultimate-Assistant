@@ -36,10 +36,7 @@
         // Звук можно выключить чекбоксом «Звук» в фильтрах; выбор живёт в
         // localStorage. Чтение обёрнуто в try: в приватном режиме/при
         // запрете хранилища getItem бросает исключение и ронял бы модуль.
-        alertSoundEnabled: (() => {
-            try { return localStorage.getItem('LEGION_AUC_SOUND') !== 'false'; }
-            catch (e) { return true; }
-        })(),
+        alertSoundEnabled: Settings.get('auctionSound'),
 
         // 11.5.5: «Мои лоты» и «Избранное». favorites — Set id ПРЕДМЕТОВ
         // (в processed поле id — это id предмета, id лота живёт в lotId):
@@ -244,42 +241,13 @@
          */
         _marketRequest(method, path, body = null) {
             const { base, key } = this.marketServer();
-            const url = base + path;
-
-            return new Promise((resolve, reject) => {
-                if (typeof GM_xmlhttpRequest !== 'function') {
-                    reject(new Error('GM_xmlhttpRequest недоступен: проверьте @grant в шапке'));
-                    return;
-                }
-
-                GM_xmlhttpRequest({
-                    method,
-                    url,
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-Legion-Key': key
-                    },
-                    data: body === null ? undefined : JSON.stringify(body),
-                    timeout: this.MARKET_TIMEOUT,
-                    onload: (res) => {
-                        let payload = null;
-                        try {
-                            payload = res.responseText ? JSON.parse(res.responseText) : null;
-                        } catch (e) {
-                            payload = null;
-                        }
-                        if (res.status >= 200 && res.status < 300) {
-                            resolve(payload);
-                            return;
-                        }
-                        const err = new Error(payload?.message || `HTTP ${res.status}`);
-                        err.status = res.status;
-                        reject(err);
-                    },
-                    onerror: () => reject(new Error(`Сервер статистики недоступен: ${url}`)),
-                    ontimeout: () => reject(new Error(`Сервер статистики не ответил за ${this.MARKET_TIMEOUT / 1000} с: ${url}`)),
-                    onabort: () => reject(new Error('Запрос статистики отменён'))
-                });
+            return Utils.gmJson(method, base + path, {
+                body,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Legion-Key': key
+                },
+                timeout: this.MARKET_TIMEOUT
             });
         },
 
@@ -2377,7 +2345,7 @@
                 document.getElementById('auction-sound')?.addEventListener('change', (e) => {
                     this.alertSoundEnabled = e.target.checked;
                     try {
-                        localStorage.setItem('LEGION_AUC_SOUND', String(this.alertSoundEnabled));
+                        Settings.set('auctionSound', this.alertSoundEnabled);
                     } catch (err) {
                         dbg('[AUCTION] не удалось сохранить настройку звука:', err);
                     }

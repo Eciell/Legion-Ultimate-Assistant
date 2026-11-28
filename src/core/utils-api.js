@@ -12,6 +12,65 @@ const UtilsApi = (() => {
             if (p.startsWith('/c/')) return p;
             return base + (p.startsWith('/') ? p : '/' + p);
         },
+        /**
+         * 11.7.2.1: единый JSON-запрос к нашему серверу через
+         * GM_xmlhttpRequest. CSP игры блокирует нативный fetch к чужому
+         * домену, поэтому все модули ходят сюда.
+         *
+         * @param {string} method HTTP-метод
+         * @param {string} url абсолютный адрес
+         * @param {{body?: any, headers?: object, timeout?: number}} options
+         * @returns {Promise<any>} распарсенный JSON (или null для пустого тела)
+         */
+        gmJson(method, url, options = {}) {
+            return new Promise((resolve, reject) => {
+                if (typeof GM_xmlhttpRequest !== 'function') {
+                    reject(new Error('GM_xmlhttpRequest недоступен: проверьте @grant в шапке'));
+                    return;
+                }
+
+                const timeout = Number(options.timeout) > 0 ? Number(options.timeout) : 15000;
+                const headers = Object.assign({}, options.headers);
+                const hasBody = options.body !== undefined && options.body !== null;
+                if (hasBody && !headers['Content-Type'] && !headers['content-type']) {
+                    headers['Content-Type'] = 'application/json';
+                }
+
+                GM_xmlhttpRequest({
+                    method: String(method || 'GET').toUpperCase(),
+                    url,
+                    headers,
+                    data: hasBody
+                        ? (typeof options.body === 'string' ? options.body : JSON.stringify(options.body))
+                        : undefined,
+                    timeout,
+                    onload: (res) => {
+                        let payload = null;
+                        try {
+                            payload = res.responseText ? JSON.parse(res.responseText) : null;
+                        } catch (e) {
+                            payload = null;
+                        }
+
+                        if (res.status >= 200 && res.status < 300) {
+                            resolve(payload);
+                            return;
+                        }
+
+                        const err = new Error(
+                            (payload && (payload.message || payload.error)) || `HTTP ${res.status}`
+                        );
+                        err.status = res.status;
+                        err.body = payload;
+                        err.code = payload?.error || null;
+                        reject(err);
+                    },
+                    onerror: () => reject(new Error(`Сервер недоступен: ${url}`)),
+                    ontimeout: () => reject(new Error(`Сервер не ответил за ${timeout / 1000} с: ${url}`)),
+                    onabort: () => reject(new Error('Запрос отменён'))
+                });
+            });
+        },
         async fetchApi(path, body, signal) {
             // Поддержка обоих форматов:
             // 1) Utils.fetchApi(path, payload, signal) — payload как тело POST-запроса

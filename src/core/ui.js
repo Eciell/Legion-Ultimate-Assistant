@@ -7,6 +7,8 @@
         // свежий, HUD предпочитает его G.ME (тот может отставать или быть
         // недоступен в песочнице).
         _heroLiveSeenAt: 0,
+        _heroLiveUnsubscribe: null,
+        _heroLiveDead: false,
         _toastTimer: null,
         _toastClickHandler: null,
         // ПАТЧ 11.6.5g: узлы меню аддона + режим входа в него.
@@ -87,9 +89,7 @@
             // запоминаем координаты компактных окон.
             const isCompact = !!(element.classList && element.classList.contains('modal-compact'));
             if (isCompact) {
-                if (storageKey) {
-                    try { localStorage.removeItem(storageKey); } catch (err) {}
-                }
+                if (storageKey) Utils.savePos(storageKey, null);
                 element.style.left = '50%';
                 element.style.top = '50%';
                 element.style.transform = 'translate(-50%, -50%)';
@@ -109,13 +109,10 @@
                 let newLeft = e.clientX - offX;
                 let newTop = e.clientY - offY;
 
-                const maxLeft = Math.max(10, (window.innerWidth || 1000) - 60);
-                const maxTop = Math.max(10, (window.innerHeight || 800) - 40);
-                newLeft = Math.min(Math.max(newLeft, 0), maxLeft);
-                newTop = Math.min(Math.max(newTop, 0), maxTop);
-
-                element.style.left = `${newLeft}px`;
-                element.style.top = `${newTop}px`;
+                const clamped = Utils.clampPosition(element, { left: newLeft, top: newTop });
+                if (!clamped) return;
+                element.style.left = `${clamped.left}px`;
+                element.style.top = `${clamped.top}px`;
             };
 
             const onPointerUp = (e) => {
@@ -133,12 +130,10 @@
 
                 // Позицию компактных окон не сохраняем (см. isCompact выше).
                 if (storageKey && !isCompact) {
-                    try {
-                        localStorage.setItem(storageKey, JSON.stringify({
-                            left: element.style.left,
-                            top: element.style.top
-                        }));
-                    } catch (err) {}
+                    Utils.savePos(storageKey, {
+                        left: element.style.left,
+                        top: element.style.top
+                    });
                 }
             };
 
@@ -186,31 +181,21 @@
             modal.className = classNames;
             modal.innerHTML = html;
 
-            // Восстановление позиции из localStorage под ключом LEGION_MODAL_POS.
-            // Для компактных окон позицию не читаем: её всё равно перезапишет
-            // makeDraggable() (центрирование), а остаток от развёрнутой модалки
-            // мог оказаться за границами экрана.
-            if (!options.compact) {
-                try {
-                    const pos = JSON.parse(localStorage.getItem('LEGION_MODAL_POS') || 'null');
-                    if (pos && pos.left && pos.top) {
-                        const leftVal = parseInt(pos.left, 10);
-                        const topVal = parseInt(pos.top, 10);
-                        const maxLeft = Math.max(10, (window.innerWidth || 1000) - 200);
-                        const maxTop = Math.max(10, (window.innerHeight || 800) - 60);
-
-                        if (!isNaN(leftVal) && !isNaN(topVal) && leftVal >= 0 && leftVal <= maxLeft && topVal >= 0 && topVal <= maxTop) {
-                            modal.style.left = pos.left;
-                            modal.style.top = pos.top;
-                            modal.style.transform = 'none';
-                            modal.style.right = 'auto';
-                            modal.style.bottom = 'auto';
-                        }
-                    }
-                } catch (e) {}
-            }
-
             document.body.appendChild(modal);
+
+            // Восстановление позиции под ключом LEGION_MODAL_POS. Читаем после
+            // вставки в DOM: clampPosition берёт реальные размеры окна.
+            // Для компактных окон позицию не читаем: их центрирует makeDraggable().
+            if (!options.compact) {
+                const pos = Utils.clampPosition(modal, Utils.loadSavedPos('LEGION_MODAL_POS'));
+                if (pos) {
+                    modal.style.left = `${pos.left}px`;
+                    modal.style.top = `${pos.top}px`;
+                    modal.style.transform = 'none';
+                    modal.style.right = 'auto';
+                    modal.style.bottom = 'auto';
+                }
+            }
             const closeBtn = modal.querySelector('#custom-close-btn') || document.getElementById('custom-close-btn');
             if (closeBtn) closeBtn.addEventListener('click', () => this.closeModals());
 
@@ -235,20 +220,20 @@
             // 11.6.1g: тумблер уведомлений о новых версиях.
             // Дефолт — включено (ключа в localStorage ещё нет). Значение читает
             // checkAddonUpdate() из main.js перед GM_notification.
-            const notifyOn = localStorage.getItem('LEGION_UPDATE_NOTIFY') !== 'false';
+            const notifyOn = Settings.get('updateNotify');
             const notifyChk = modal.querySelector('#modal-chk-update-notify');
             if (notifyChk) notifyChk.checked = notifyOn;
             notifyChk?.addEventListener('change', (e) => {
-                localStorage.setItem('LEGION_UPDATE_NOTIFY', String(e.target.checked));
+                Settings.set('updateNotify', !!e.target.checked);
             });
 
-            // 11.6.2b: боевой ассистент в походах. Дефолт — включено (ключа ещё нет);
+            // 11.6.2b: боевой ассистент в походах. Дефолт — включено;
             // значение читает CombatAssistant._tick() при каждом тике.
             const combatChk = modal.querySelector('#modal-chk-combat-assist');
             if (combatChk) {
-                combatChk.checked = localStorage.getItem('LEGION_COMBAT_ASSIST') !== 'false';
+                combatChk.checked = Settings.get('combatAssist');
                 combatChk.addEventListener('change', (e) => {
-                    localStorage.setItem('LEGION_COMBAT_ASSIST', String(e.target.checked));
+                    Settings.set('combatAssist', !!e.target.checked);
                 });
             }
 
@@ -361,11 +346,7 @@
 
                     // 2. Сохраняем выбор (страховка на случай закрытого
                     //    хранилища: дубль остаётся в UI._nativeFabDisabled).
-                    try {
-                        localStorage.setItem('LEGION_NATIVE_FAB', String(isEnabled));
-                    } catch (err) {
-                        dbg('[UI] LEGION_NATIVE_FAB: не удалось записать в localStorage', err);
-                    }
+                    Settings.set('nativeFab', isEnabled);
 
                     // 3. Пересчитываем режим: при включении сюда же приходит
                     //    возврат кнопки в бар игры.
@@ -929,12 +910,9 @@
         // в памяти (_nativeFabDisabled): тумблер работает до перезагрузки даже
         // без хранилища, а «мусорное» значение в нём трактуется как «включено».
         _nativeFabEnabled() {
-            try {
-                const raw = localStorage.getItem('LEGION_NATIVE_FAB');
-                if (raw === 'true') return true;
-                if (raw === 'false') return false;
-            } catch (e) {}
-            return this._nativeFabDisabled !== true;
+            // Settings.get() при недоступном хранилище вернёт дефолт, поэтому
+            // запрет из памяти (_nativeFabDisabled) проверяем первым.
+            return Settings.get('nativeFab') && this._nativeFabDisabled !== true;
         },
 
         // ПАТЧ 11.6.6g: открыта ли Шахта.
@@ -1089,16 +1067,15 @@
                 }
                 if (hasMoved) {
                     // Ограничиваем координаты рамками окна: иначе FAB можно утащить
-                    // за пределы экрана и потерять (позиция ещё и сохраняется в localStorage).
-                    const fabSize = 50; // Примерный размер FAB
-                    let newX = e.clientX - offX;
-                    let newY = e.clientY - offY;
-
-                    newX = Math.max(0, Math.min(newX, window.innerWidth - fabSize));
-                    newY = Math.max(0, Math.min(newY, window.innerHeight - fabSize));
-
-                    wrap.style.left = newX + 'px';
-                    wrap.style.top = newY + 'px';
+                    // за пределы экрана и потерять (позиция ещё и сохраняется).
+                    const clamped = Utils.clampPosition(
+                        wrap,
+                        { left: e.clientX - offX, top: e.clientY - offY },
+                        { width: 50, height: 50 }
+                    );
+                    if (!clamped) return;
+                    wrap.style.left = `${clamped.left}px`;
+                    wrap.style.top = `${clamped.top}px`;
                     wrap.style.right = 'auto';
                     wrap.style.bottom = 'auto';
                 }
@@ -1110,12 +1087,10 @@
                 btn.releasePointerCapture(e.pointerId);
 
                 if (hasMoved) {
-                    try {
-                        localStorage.setItem('LEGION_FAB_POS', JSON.stringify({
-                            left: wrap.style.left,
-                            top: wrap.style.top
-                        }));
-                    } catch (err) {}
+                    Utils.savePos('LEGION_FAB_POS', {
+                        left: wrap.style.left,
+                        top: wrap.style.top
+                    });
                 } else {
                     // ПАТЧ 11.6.6e: единая точка входа — toggleFabMenu() сама
                     // выбирает якорь (FAB или кнопка в баре города) и
@@ -1596,19 +1571,22 @@
             });
             hud.addEventListener('pointermove', (e) => {
                 if (!dragging) return;
-                hud.style.left = (e.clientX - offX) + 'px';
-                hud.style.top = (e.clientY - offY) + 'px';
+                const clamped = Utils.clampPosition(hud, {
+                    left: e.clientX - offX,
+                    top: e.clientY - offY
+                });
+                if (!clamped) return;
+                hud.style.left = `${clamped.left}px`;
+                hud.style.top = `${clamped.top}px`;
             });
             hud.addEventListener('pointerup', (e) => {
                 if (!dragging) return;
                 dragging = false;
                 hud.releasePointerCapture(e.pointerId);
-                try {
-                    localStorage.setItem('LEGION_PROFILE_POS', JSON.stringify({
-                        left: hud.style.left,
-                        top: hud.style.top
-                    }));
-                } catch (err) {}
+                Utils.savePos('LEGION_PROFILE_POS', {
+                    left: hud.style.left,
+                    top: hud.style.top
+                });
             });
         },
 
@@ -1622,23 +1600,12 @@
                 }
                 return;
             }
-            if (!hud) {
+            const isNewHud = !hud;
+            if (isNewHud) {
                 hud = document.createElement('div');
                 hud.id = DOM_IDS.playerHud;
                 hud.className = DOM_IDS.playerHud;
                 document.body.appendChild(hud);
-
-                // Восстановление позиции из localStorage (§ Задача 3)
-                try {
-                    const pos = JSON.parse(localStorage.getItem('LEGION_PROFILE_POS'));
-                    if (pos && pos.left && pos.top) {
-                        hud.style.left = pos.left;
-                        hud.style.top = pos.top;
-                        hud.style.right = 'auto';
-                        hud.style.bottom = 'auto';
-                    }
-                } catch (e) {}
-
                 this.setupPlayerHudDrag(hud);
             }
 
@@ -1661,6 +1628,18 @@
                         UI._hudTimer = null;
                     }
                 });
+            }
+
+            // Позиция восстанавливается после отрисовки контента: только тогда
+            // getBoundingClientRect знает реальную высоту карточки.
+            if (isNewHud) {
+                const pos = Utils.clampPosition(hud, Utils.loadSavedPos('LEGION_PROFILE_POS'));
+                if (pos) {
+                    hud.style.left = `${pos.left}px`;
+                    hud.style.top = `${pos.top}px`;
+                    hud.style.right = 'auto';
+                    hud.style.bottom = 'auto';
+                }
             }
 
             // Очищаем старый интервал перед установкой нового
@@ -1705,10 +1684,9 @@
          * v11.7.2: ЖИВОЕ ОБНОВЛЕНИЕ ПРОФИЛЯ + ПОДПИСКА НА LGLiveLink
          *
          * LGLiveLink хранит инстанс в замыкании site-live.js, поэтому
-         * единственная точка доступа — обёртка его open() (тот же приём,
-         * что _hookLiveLink в modules/party.js). window.fetch, LGMine и
-         * прочие нативные объекты НЕ патчатся: подписываемся только на
-         * штатное SSE-событие `me`. Хук идемпотентен.
+         * единственная точка доступа — общий LiveLinkBridge (core/live-link.js).
+         * window.fetch, LGMine и прочие нативные объекты НЕ патчатся:
+         * подписываемся только на штатное SSE-событие `me`.
          * ---------------------------------------------------------- */
 
         /** Перерисовать карточку целиком или обновить значения на месте. */
@@ -1845,84 +1823,24 @@
         },
 
         /**
-         * Подписаться на LGLiveLink `me`. Возвращает true, если хук уже стоит.
-         * Обёртка идемпотентна: Party._hookLiveLink может навернуть свой слой
-         * сверху — он вызывает наш open() и наш слушатель остаётся живым.
+         * Подписаться на `me` через единый LiveLinkBridge.
+         * Возвращает true, если мост уже стоит (или поставлен сразу).
          */
-        _hookHeroLiveLink() {
-            if (this._heroLiveHooked) return true;
-            const link = G.LGLiveLink;
-            if (!link || typeof link.open !== 'function') return false;
-
-            const self = this;
-            const origOpen = link.open;
-            const wrapper = function (opts) {
-                const instance = origOpen.apply(this, arguments);
-                try {
-                    if (instance && typeof instance.addEventListener === 'function') {
-                        self._heroLiveInstance = instance;
-                        instance.addEventListener('me', (e) => {
-                            try {
-                                const data = JSON.parse(e.data);
-                                if (data && data.hero) self._onHeroLiveUpdate(data.hero);
-                            } catch (err) {
-                                // Битую строку канала игнорируем: игра делает то же.
-                            }
-                        });
-                    }
-                } catch (err) {
-                    dbg('[UI] LGLiveLink: подписка на `me` не удалась:', err);
-                }
-                return instance;
-            };
-
-            this._heroLiveOrigOpen = origOpen;
-            this._heroLiveWrapper = wrapper;
-            this._heroLiveHooked = true;
-            this._heroLiveDead = false;
-            link.open = wrapper;
-            dbg('[UI] профиль: подписались на LGLiveLink `me`');
-            return true;
-        },
-
-        /** Поднять хук сейчас или подождать LGLiveLink (он грузится лениво). */
         ensureHeroLiveUpdates() {
-            if (this._heroLiveHooked) return true;
-            if (this._hookHeroLiveLink()) {
-                if (this._heroLiveRetryTimer) {
-                    clearInterval(this._heroLiveRetryTimer);
-                    this._heroLiveRetryTimer = null;
-                }
-                return true;
-            }
-            if (this._heroLiveRetryTimer) return false;
-            let tries = 0;
-            this._heroLiveRetryTimer = setInterval(() => {
-                tries += 1;
-                if (this._hookHeroLiveLink() || tries >= 60) {
-                    clearInterval(this._heroLiveRetryTimer);
-                    this._heroLiveRetryTimer = null;
-                }
-            }, 500);
-            return false;
+            if (this._heroLiveUnsubscribe) return true;
+            this._heroLiveDead = false;
+            this._heroLiveUnsubscribe = LiveLinkBridge.subscribe((hero) => {
+                this._onHeroLiveUpdate(hero);
+            });
+            return LiveLinkBridge.init();
         },
 
-        /** Снять обёртку LGLiveLink (shutdown при перезапуске скрипта). */
+        /** Снять подписку на LGLiveLink (shutdown при перезапуске скрипта). */
         _unhookHeroLiveLink() {
-            if (this._heroLiveRetryTimer) {
-                clearInterval(this._heroLiveRetryTimer);
-                this._heroLiveRetryTimer = null;
+            if (this._heroLiveUnsubscribe) {
+                try { this._heroLiveUnsubscribe(); } catch (e) {}
+                this._heroLiveUnsubscribe = null;
             }
-            const link = G.LGLiveLink;
-            if (link && this._heroLiveWrapper && link.open === this._heroLiveWrapper) {
-                link.open = this._heroLiveOrigOpen;
-            }
-            this._heroLiveWrapper = null;
-            this._heroLiveOrigOpen = null;
-            this._heroLiveInstance = null;
-            this._heroLiveHooked = false;
-            // Слушатель мог остаться в цепочке под чужим слоем (Party) —
-            // помечаем инстанс мёртвым, чтобы он не трогал DOM после shutdown.
             this._heroLiveDead = true;
         }
     };

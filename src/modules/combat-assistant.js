@@ -55,8 +55,8 @@
         },
 
         _tick() {
-            // Тумблер в настройках аддона (ключ LEGION_COMBAT_ASSIST, дефолт — вкл).
-            const enabled = localStorage.getItem('LEGION_COMBAT_ASSIST') !== 'false';
+            // Тумблер в настройках аддона (Settings.combatAssist, дефолт — вкл).
+            const enabled = Settings.get('combatAssist');
             if (!enabled) {
                 this._clear();
                 return;

@@ -5,11 +5,14 @@
     // (build.js просто конкатенирует файлы в описанном ниже порядке):
     //   core/constants.js    -> G, DEBUG, dbg, RAND_ID, DOM_IDS, API_BASE, Utils={}
     //   core/utils-format.js -> Utils.calculateMedian / formatMoney / parseCoinsText / formatCoinsHtml / formatTimeLeft
-    //   core/utils-api.js    -> Utils.apiPath / fetchApi
+    //                           + formatClock / formatDuration
+    //   core/utils-api.js    -> Utils.apiPath / fetchApi / gmJson
     //   core/utils-art.js    -> Utils.getItemArtSvg / getItemArtHtml / getItemName / getItemIcon + декор UI
     //   core/utils.js        -> Utils.copyText / insertToQuestChat / updateOnlinePlayers
+    //                           + normalizePos / loadSavedPos / savePos / clampPosition
     //   core/styles.js -> STYLES
     //   core/hooks.js  -> перехватчики LGCity / LGAuction / LGQuest
+    //   core/live-link.js -> LiveLinkBridge (единый хук LGLiveLink.open)
     //   core/ui-templates.js -> UITemplates (HTML: FAB-меню, модалки, HUD)
     //   core/ui.js     -> UI
     //   modules/*      -> BuildSim, HeroPlanner, Auction, Players,
@@ -34,9 +37,7 @@
     // запрос. Сравнение версий — по числовым сегментам (11.7.0 > 11.6.10).
     // ============================================================
     function checkAddonUpdate() {
-        try {
-            if (localStorage.getItem('LEGION_UPDATE_NOTIFY') === 'false') return;
-        } catch (e) { return; }
+        if (!Settings.get('updateNotify')) return;
         if (typeof GM_xmlhttpRequest !== 'function') return;
 
         const current = (typeof GM_info !== 'undefined' && GM_info.script) ? String(GM_info.script.version || '') : '';
@@ -57,14 +58,8 @@
             return 0;
         };
 
-        GM_xmlhttpRequest({
-            method: 'GET',
-            url: String(base).replace(/\/+$/, '') + '/latest-version',
-            timeout: 10000,
-            onload(res) {
-                if (!res || res.status !== 200) return;
-                let data = null;
-                try { data = JSON.parse(res.responseText); } catch (e) { return; }
+        Utils.gmJson('GET', String(base).replace(/\/+$/, '') + '/latest-version', { timeout: 10000 })
+            .then((data) => {
                 const latest = String((data && data.version) || '');
                 if (!latest || cmp(latest, current) <= 0) return;
 
@@ -83,8 +78,10 @@
                 } else if (typeof UI !== 'undefined' && UI.showToast) {
                     UI.showToast(`🔔 Доступна версия ${latest}`, false, go);
                 }
-            }
-        });
+            })
+            .catch(() => {
+                // Нет сети/сервер недоступен — проверка версии не критична.
+            });
     }
 
     // ============================================================
@@ -136,26 +133,20 @@
         fabWrap.innerHTML = UITemplates.fabMenu(typeof GM_info !== 'undefined' && GM_info.script ? GM_info.script.version : '11.7.0', DOM_IDS);
         document.body.appendChild(fabWrap);
 
-        // Восстановление позиции FAB из localStorage (§ Задача 2)
-        try {
-            const pos = JSON.parse(localStorage.getItem('LEGION_FAB_POS'));
-            if (pos && pos.left && pos.top) {
-                const leftVal = parseInt(pos.left, 10);
-                const topVal = parseInt(pos.top, 10);
-                const fabSize = 50;
-
-                // Проверяем, что позиция не за пределами экрана
-                if (!isNaN(leftVal) && !isNaN(topVal) && leftVal >= 0 && leftVal <= window.innerWidth - fabSize && topVal >= 0 && topVal <= window.innerHeight - fabSize) {
-                    fabWrap.style.left = pos.left;
-                    fabWrap.style.top = pos.top;
-                    fabWrap.style.right = 'auto';
-                    fabWrap.style.bottom = 'auto';
-                } else {
-                    // Если позиция битая (за экраном) — сбрасываем
-                    localStorage.removeItem('LEGION_FAB_POS');
-                }
-            }
-        } catch(e) {}
+        // Восстановление позиции FAB: единые loadSavedPos/clampPosition.
+        const fabPos = Utils.clampPosition(
+            fabWrap,
+            Utils.loadSavedPos('LEGION_FAB_POS'),
+            { width: 50, height: 50 }
+        );
+        if (fabPos) {
+            fabWrap.style.left = `${fabPos.left}px`;
+            fabWrap.style.top = `${fabPos.top}px`;
+            fabWrap.style.right = 'auto';
+            fabWrap.style.bottom = 'auto';
+        } else {
+            Utils.savePos('LEGION_FAB_POS', null);
+        }
 
         const fabBtn = document.getElementById(DOM_IDS.fabBtn) || document.getElementById('legion-fab-btn');
         const fabMenu = document.getElementById(DOM_IDS.fabMenu) || document.getElementById('legion-fab-menu');
@@ -281,7 +272,7 @@
                     clearInterval(UI._hudTimer);
                     UI._hudTimer = null;
                 }
-                // v11.7.2: снимаем live-хук профиля (LGLiveLink `me`), чтобы
+                // v11.7.2: снимаем подписку профиля на LGLiveLink `me`, чтобы
                 // старый инстанс не обновлял несуществующую карточку.
                 try { UI._unhookHeroLiveLink?.(); } catch (e) {}
                 // ПАТЧ 11.6.5g: снимаем наблюдатель за нативным HUD, отложенный
@@ -317,6 +308,9 @@
                 // старый инстанс продолжал бы слушать запросы игры (/api/me,
                 // /api/qact) и слать state на наш сервер после перезапуска.
                 Party.destroy();
+                // v11.7.2.1: единый мост LGLiveLink снимает оставшиеся
+                // подписки и возвращает оригинальный LGLiveLink.open.
+                try { LiveLinkBridge.destroy(); } catch (e) {}
                 // 11.7.2: снимаем интервал /heartbeat + /users и удаляем
                 // простыню подсветки, иначе после перезапуска остались бы два
                 // поллинга и дублирующий <style>.

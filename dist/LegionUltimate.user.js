@@ -114,6 +114,11 @@
      * addonHighlight — подсветка ников пользователей аддона в нативном чате
      * (modules/addon-presence.js). Ключ localStorage намеренно совпадает с
      * LEGION_ADDON_HIGHLIGHT из 11.6.x: выбор пользователей сохраняется.
+     *
+     * v11.7.2.1: сюда же перенесены булевы переключатели, которые раньше
+     * читались напрямую из localStorage: updateNotify, combatAssist,
+     * nativeFab, auctionSound и pocketCityPinned. Имена localStorage-ключей
+     * не менялись — обратная совместимость сохранена.
      * ------------------------------------------------------------
      */
     const DEFAULT_SETTINGS = Object.freeze({
@@ -121,12 +126,25 @@
         citymonGatherEnabled: false,
         citymonGatherSize: 'L',
         addonHighlight: true,
+        // v11.7.2.1: булевы переключатели, которые раньше читались напрямую
+        // из localStorage. Ключи сохранены прежними — выбор пользователей
+        // переживает обновление без миграции.
+        updateNotify: true,
+        combatAssist: true,
+        nativeFab: true,
+        auctionSound: true,
+        pocketCityPinned: false,
     });
     const SETTINGS_KEYS = Object.freeze({
         autoSkipMonsters: 'LEGION_AUTO_SKIP_MONSTERS',
         citymonGatherEnabled: 'LEGION_CITYMON_GATHER_ENABLED',
         citymonGatherSize: 'LEGION_CITYMON_GATHER_SIZE',
         addonHighlight: 'LEGION_ADDON_HIGHLIGHT',
+        updateNotify: 'LEGION_UPDATE_NOTIFY',
+        combatAssist: 'LEGION_COMBAT_ASSIST',
+        nativeFab: 'LEGION_NATIVE_FAB',
+        auctionSound: 'LEGION_AUC_SOUND',
+        pocketCityPinned: 'LEGION_POCKET_CITY_PINNED',
     });
     const Settings = {
         // Есть ли такая настройка в реестре (защита от опечаток в имени).
@@ -137,10 +155,13 @@
         // Исключение доступа (приватный режим / заблокированное хранилище)
         // тоже даёт дефолт, чтобы UI не падал.
         get(name) {
-            const def = Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, name)
-                ? DEFAULT_SETTINGS[name]
-                : false;
-            if (!Settings.has(name)) return def;
+            if (!Settings.has(name)) {
+                // Опечатка в имени не должна молча возвращать false: по логу
+                // сразу видно, какой ключ забыли добавить в реестр.
+                console.warn(`[Settings] Неизвестная настройка: ${name}`);
+                return false;
+            }
+            const def = DEFAULT_SETTINGS[name];
             try {
                 const raw = localStorage.getItem(SETTINGS_KEYS[name]);
                 if (raw === null || raw === '') return def;
@@ -152,7 +173,10 @@
         },
         // Запись настройки: boolean сохраняется 'true'/'false', string — строкой.
         set(name, value) {
-            if (!Settings.has(name)) return false;
+            if (!Settings.has(name)) {
+                console.warn(`[Settings] Неизвестная настройка: ${name}`);
+                return false;
+            }
             try {
                 const val = typeof value === 'boolean' ? (value ? 'true' : 'false') : String(value);
                 localStorage.setItem(SETTINGS_KEYS[name], val);
@@ -498,6 +522,31 @@
             const m = Math.floor((diff % 3600000) / 60000);
             return `${h}ч ${m}м`;
         },
+        /**
+         * 11.7.2.1: единые часы HH:MM в локальной зоне браузера.
+         * Без аргумента — текущее время; битая дата — «--:--».
+         */
+        formatClock(ts) {
+            const d = (ts === undefined || ts === null || ts === '') ? new Date() : new Date(ts);
+            if (Number.isNaN(d.getTime())) return '--:--';
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            return `${hh}:${mm}`;
+        },
+        /**
+         * 11.7.2.1: длительность/обратный отсчёт MM:SS (или H:MM:SS).
+         * Секунды округляются вверх: на последней секунде таймер показывает
+         * 00:01, а не 00:00 раньше времени.
+         */
+        formatDuration(ms) {
+            const total = Math.max(0, Math.ceil((+ms || 0) / 1000));
+            const h = Math.floor(total / 3600);
+            const m = Math.floor((total % 3600) / 60);
+            const s = total % 60;
+            const mm = String(m).padStart(2, '0');
+            const ss = String(s).padStart(2, '0');
+            return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+        },
     };
     Object.assign(Utils, UtilsFormat);
 
@@ -515,6 +564,65 @@ const UtilsApi = (() => {
             if (!p) return base;
             if (p.startsWith('/c/')) return p;
             return base + (p.startsWith('/') ? p : '/' + p);
+        },
+        /**
+         * 11.7.2.1: единый JSON-запрос к нашему серверу через
+         * GM_xmlhttpRequest. CSP игры блокирует нативный fetch к чужому
+         * домену, поэтому все модули ходят сюда.
+         *
+         * @param {string} method HTTP-метод
+         * @param {string} url абсолютный адрес
+         * @param {{body?: any, headers?: object, timeout?: number}} options
+         * @returns {Promise<any>} распарсенный JSON (или null для пустого тела)
+         */
+        gmJson(method, url, options = {}) {
+            return new Promise((resolve, reject) => {
+                if (typeof GM_xmlhttpRequest !== 'function') {
+                    reject(new Error('GM_xmlhttpRequest недоступен: проверьте @grant в шапке'));
+                    return;
+                }
+
+                const timeout = Number(options.timeout) > 0 ? Number(options.timeout) : 15000;
+                const headers = Object.assign({}, options.headers);
+                const hasBody = options.body !== undefined && options.body !== null;
+                if (hasBody && !headers['Content-Type'] && !headers['content-type']) {
+                    headers['Content-Type'] = 'application/json';
+                }
+
+                GM_xmlhttpRequest({
+                    method: String(method || 'GET').toUpperCase(),
+                    url,
+                    headers,
+                    data: hasBody
+                        ? (typeof options.body === 'string' ? options.body : JSON.stringify(options.body))
+                        : undefined,
+                    timeout,
+                    onload: (res) => {
+                        let payload = null;
+                        try {
+                            payload = res.responseText ? JSON.parse(res.responseText) : null;
+                        } catch (e) {
+                            payload = null;
+                        }
+
+                        if (res.status >= 200 && res.status < 300) {
+                            resolve(payload);
+                            return;
+                        }
+
+                        const err = new Error(
+                            (payload && (payload.message || payload.error)) || `HTTP ${res.status}`
+                        );
+                        err.status = res.status;
+                        err.body = payload;
+                        err.code = payload?.error || null;
+                        reject(err);
+                    },
+                    onerror: () => reject(new Error(`Сервер недоступен: ${url}`)),
+                    ontimeout: () => reject(new Error(`Сервер не ответил за ${timeout / 1000} с: ${url}`)),
+                    onabort: () => reject(new Error('Запрос отменён'))
+                });
+            });
         },
         async fetchApi(path, body, signal) {
             // Поддержка обоих форматов:
@@ -1165,6 +1273,104 @@ Object.assign(Utils, UtilsApi);
             }
 
             return updated;
+        },
+
+        /* ------------------------------------------------------------
+         * v11.7.2.1: единое хранение и удержание позиций окон.
+         * Формат значения — { left, top } в пикселях. Старые записи вида
+         * "123px" читаются: parseInt снимает единицы.
+         * ---------------------------------------------------------- */
+
+        /** Нормализовать { left, top } (строки/числа) в целые пиксели. */
+        normalizePos(pos) {
+            if (!pos || typeof pos !== 'object') return null;
+            const left = parseInt(pos.left, 10);
+            const top = parseInt(pos.top, 10);
+            return (Number.isFinite(left) && Number.isFinite(top))
+                ? { left, top }
+                : null;
+        },
+
+        /**
+         * Прочитать сохранённую позицию.
+         * @param {string} key ключ localStorage (или GM-хранилища)
+         * @param {object|null} fallback значение при отсутствии/ошибке
+         * @param {{get: Function}|null} storage адаптер GM-хранилища (необязательно)
+         */
+        loadSavedPos(key, fallback = null, storage = null) {
+            try {
+                let raw;
+                if (storage && typeof storage.get === 'function') raw = storage.get(key);
+                else raw = localStorage.getItem(key);
+                if (raw === null || raw === undefined || raw === '') return fallback;
+                if (typeof raw === 'string') {
+                    try { raw = JSON.parse(raw); } catch (e) { return fallback; }
+                }
+                return this.normalizePos(raw) || fallback;
+            } catch (e) {
+                return fallback;
+            }
+        },
+
+        /**
+         * Сохранить позицию. null/битые координаты удаляют запись.
+         * @param {string} key
+         * @param {{left: number|string, top: number|string}|null} pos
+         * @param {{set?: Function, remove?: Function}|null} storage GM-адаптер
+         */
+        savePos(key, pos, storage = null) {
+            try {
+                const norm = this.normalizePos(pos);
+                if (!norm) {
+                    if (storage && typeof storage.remove === 'function') storage.remove(key);
+                    else localStorage.removeItem(key);
+                    return false;
+                }
+                if (storage && typeof storage.set === 'function') storage.set(key, norm);
+                else localStorage.setItem(key, JSON.stringify(norm));
+                return true;
+            } catch (e) {
+                return false;
+            }
+        },
+
+        /**
+         * Удержать позицию в видимой области окна.
+         * @param {HTMLElement|null} el элемент (для реальных размеров)
+         * @param {{left: number|string, top: number|string}} pos
+         * @param {{width?: number, height?: number, margin?: number}} options
+         * @returns {{left: number, top: number}|null}
+         */
+        clampPosition(el, pos, options = {}) {
+            const norm = this.normalizePos(pos);
+            if (!norm) return null;
+
+            let width = Number(options.width);
+            let height = Number(options.height);
+            if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
+                try {
+                    const r = el && typeof el.getBoundingClientRect === 'function'
+                        ? el.getBoundingClientRect()
+                        : null;
+                    if (r) {
+                        if (!Number.isFinite(width) || width <= 0) width = r.width;
+                        if (!Number.isFinite(height) || height <= 0) height = r.height;
+                    }
+                } catch (e) {}
+            }
+            width = (Number.isFinite(width) && width > 0) ? width : 0;
+            height = (Number.isFinite(height) && height > 0) ? height : 0;
+
+            const margin = Number.isFinite(+options.margin) ? Math.max(0, +options.margin) : 0;
+            const vw = (typeof window !== 'undefined' && window.innerWidth) || 1000;
+            const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+            const maxLeft = Math.max(margin, vw - width - margin);
+            const maxTop = Math.max(margin, vh - height - margin);
+
+            return {
+                left: Math.min(Math.max(norm.left, margin), maxLeft),
+                top: Math.min(Math.max(norm.top, margin), maxTop)
+            };
         }
     };
     Object.assign(Utils, UtilsCommon);
@@ -4071,6 +4277,148 @@ Object.assign(Utils, UtilsApi);
         } catch (e) {}
     }
 
+    // ===== src/core/live-link.js =====
+    // ============================================================
+    // 1.5. ЖИВОЙ КАНАЛ ИГРЫ (core/live-link.js)
+    //
+    // v11.7.2.1: единая идемпотентная обёртка LGLiveLink.open.
+    //
+    // LGLiveLink хранит инстанс в замыкании site-live.js, поэтому узнать
+    // о событии `me` можно только подписавшись на инстанс, который вернул
+    // open(). Раньше UI и Пати оборачивали open() независимо друг от друга,
+    // и после перезапуска скрипта в цепочке могли остаться два слоя.
+    //
+    // Здесь ровно один хук на всю сборку:
+    //   subscribe(listener) — подписка, возвращает функцию отписки;
+    //   init()              — поставить хук сейчас или ждать LGLiveLink;
+    //   destroy()           — снять подписки и восстановить open().
+    //
+    // window.fetch, LGMine и прочие нативные объекты не патчатся: слушаем
+    // только штатное SSE-событие `me`.
+    // ============================================================
+    const LiveLinkBridge = (() => {
+        const listeners = new Set();
+        let hooked = false;
+        let dead = false;
+        let origOpen = null;
+        let wrapper = null;
+        let instance = null;
+        let retryTimer = null;
+
+        /** Разослать событие всем подписчикам, не роняя остальных. */
+        const emit = (hero) => {
+            listeners.forEach((listener) => {
+                try {
+                    listener(hero);
+                } catch (err) {
+                    dbg('[LIVE] подписчик `me`:', err);
+                }
+            });
+        };
+
+        const stopRetry = () => {
+            if (retryTimer) {
+                clearInterval(retryTimer);
+                retryTimer = null;
+            }
+        };
+
+        /** Поставить единственный хук; true — готово. */
+        const hook = () => {
+            if (hooked) return true;
+            const link = G.LGLiveLink;
+            if (!link || typeof link.open !== 'function') return false;
+
+            const previousOpen = link.open;
+            const ownWrapper = function () {
+                const inst = previousOpen.apply(this, arguments);
+                try {
+                    if (inst && typeof inst.addEventListener === 'function') {
+                        instance = inst;
+                        inst.addEventListener('me', (e) => {
+                            if (dead) return;
+                            let data = null;
+                            try {
+                                data = JSON.parse(e.data);
+                            } catch (err) {
+                                // Битую строку канала игнорируем: игра делает то же.
+                                return;
+                            }
+                            if (data && data.hero) emit(data.hero);
+                        });
+                    }
+                } catch (err) {
+                    dbg('[LIVE] подписка на `me` не удалась:', err);
+                }
+                return inst;
+            };
+
+            origOpen = previousOpen;
+            wrapper = ownWrapper;
+            link.open = wrapper;
+            hooked = true;
+            dead = false;
+            return true;
+        };
+
+        const init = () => {
+            if (hooked) return true;
+            if (hook()) {
+                stopRetry();
+                return true;
+            }
+            // LGLiveLink подключается отдельным файлом и может появиться позже
+            // boot(). Ждём до 60 секунд, как делали прежние реализации.
+            if (!retryTimer && typeof setInterval === 'function') {
+                let tries = 0;
+                retryTimer = setInterval(() => {
+                    tries += 1;
+                    if (hook() || tries >= 60) stopRetry();
+                }, 500);
+            }
+            return false;
+        };
+
+        const destroy = () => {
+            stopRetry();
+            dead = true;
+
+            const link = G.LGLiveLink;
+            // identity-check: снимаем только свою обёртку, чужой/новый хук
+            // (например, от следующего инстанса скрипта) не трогаем.
+            if (link && wrapper && link.open === wrapper) {
+                link.open = origOpen;
+            }
+
+            hooked = false;
+            origOpen = null;
+            wrapper = null;
+            instance = null;
+            listeners.clear();
+        };
+
+        return {
+            /**
+             * Подписаться на событие `me`.
+             * @param {(hero: object) => void} listener
+             * @returns {() => void} функция отписки
+             */
+            subscribe(listener) {
+                if (typeof listener !== 'function') return () => {};
+                listeners.add(listener);
+                dead = false;
+                init();
+                return () => { listeners.delete(listener); };
+            },
+            init,
+            destroy,
+            /** Последний открытый инстанс канала (диагностика/тесты). */
+            getInstance() {
+                return instance;
+            }
+        };
+    })();
+
     // ===== src/core/ui-templates.js =====
     // ============================================================
     // 2.0. HTML-ШАБЛОНЫ UI (core/ui-templates.js)
@@ -4201,8 +4549,8 @@ Object.assign(Utils, UtilsApi);
                         <div class="lg-settings-group-title">🖥️ Интерфейс и быстрый доступ</div>
                         <!-- ПАТЧ 11.6.5h: куда девать вход в меню — в нативный бар
                              города или оставить плавающую FAB. Состояние ставит
-                             и сохраняет UI.openSettings() (localStorage
-                             'LEGION_NATIVE_FAB'), читает UI.syncNavButton(). -->
+                             и сохраняет UI.openSettings() (Settings.nativeFab,
+                             ключ LEGION_NATIVE_FAB), читает UI.syncNavButton(). -->
                         <div class="lg-setting-card">
                             <label class="lg-setting-row" style="cursor:pointer;">
                                 <span>📌 Кнопка аддона в нижнем меню игры</span>
@@ -4251,7 +4599,7 @@ Object.assign(Utils, UtilsApi);
                         <div class="lg-settings-group-title">⚔️ Бой и уведомления</div>
                         <!-- 11.6.2b: боевой ассистент в походах (подсказки по механикам
                              боссов). Состояние ставит и сохраняет UI.openSettings()
-                             (localStorage 'LEGION_COMBAT_ASSIST'), читает каждую секунду
+                             (Settings.combatAssist), читает каждую секунду
                              modules/combat-assistant.js. -->
                         <div class="lg-setting-card">
                             <label class="lg-setting-row" style="cursor:pointer;">
@@ -4302,8 +4650,8 @@ Object.assign(Utils, UtilsApi);
                             </label>
                         </div>
                         <!-- v11.6.1g: тумблер уведомлений о новых версиях.
-                             Состояние ставит и сохраняет UI.openSettings() (localStorage
-                             'LEGION_UPDATE_NOTIFY'); проверка версии при выключенном
+                             Состояние ставит и сохраняет UI.openSettings()
+                             (Settings.updateNotify); проверка версии при выключенном
                              тумблере работает молча. -->
                         <div class="lg-setting-card">
                             <label class="lg-setting-row" style="cursor:pointer;">
@@ -4680,6 +5028,8 @@ Object.assign(Utils, UtilsApi);
         // свежий, HUD предпочитает его G.ME (тот может отставать или быть
         // недоступен в песочнице).
         _heroLiveSeenAt: 0,
+        _heroLiveUnsubscribe: null,
+        _heroLiveDead: false,
         _toastTimer: null,
         _toastClickHandler: null,
         // ПАТЧ 11.6.5g: узлы меню аддона + режим входа в него.
@@ -4760,9 +5110,7 @@ Object.assign(Utils, UtilsApi);
             // запоминаем координаты компактных окон.
             const isCompact = !!(element.classList && element.classList.contains('modal-compact'));
             if (isCompact) {
-                if (storageKey) {
-                    try { localStorage.removeItem(storageKey); } catch (err) {}
-                }
+                if (storageKey) Utils.savePos(storageKey, null);
                 element.style.left = '50%';
                 element.style.top = '50%';
                 element.style.transform = 'translate(-50%, -50%)';
@@ -4782,13 +5130,10 @@ Object.assign(Utils, UtilsApi);
                 let newLeft = e.clientX - offX;
                 let newTop = e.clientY - offY;
 
-                const maxLeft = Math.max(10, (window.innerWidth || 1000) - 60);
-                const maxTop = Math.max(10, (window.innerHeight || 800) - 40);
-                newLeft = Math.min(Math.max(newLeft, 0), maxLeft);
-                newTop = Math.min(Math.max(newTop, 0), maxTop);
-
-                element.style.left = `${newLeft}px`;
-                element.style.top = `${newTop}px`;
+                const clamped = Utils.clampPosition(element, { left: newLeft, top: newTop });
+                if (!clamped) return;
+                element.style.left = `${clamped.left}px`;
+                element.style.top = `${clamped.top}px`;
             };
 
             const onPointerUp = (e) => {
@@ -4806,12 +5151,10 @@ Object.assign(Utils, UtilsApi);
 
                 // Позицию компактных окон не сохраняем (см. isCompact выше).
                 if (storageKey && !isCompact) {
-                    try {
-                        localStorage.setItem(storageKey, JSON.stringify({
-                            left: element.style.left,
-                            top: element.style.top
-                        }));
-                    } catch (err) {}
+                    Utils.savePos(storageKey, {
+                        left: element.style.left,
+                        top: element.style.top
+                    });
                 }
             };
 
@@ -4859,31 +5202,21 @@ Object.assign(Utils, UtilsApi);
             modal.className = classNames;
             modal.innerHTML = html;
 
-            // Восстановление позиции из localStorage под ключом LEGION_MODAL_POS.
-            // Для компактных окон позицию не читаем: её всё равно перезапишет
-            // makeDraggable() (центрирование), а остаток от развёрнутой модалки
-            // мог оказаться за границами экрана.
-            if (!options.compact) {
-                try {
-                    const pos = JSON.parse(localStorage.getItem('LEGION_MODAL_POS') || 'null');
-                    if (pos && pos.left && pos.top) {
-                        const leftVal = parseInt(pos.left, 10);
-                        const topVal = parseInt(pos.top, 10);
-                        const maxLeft = Math.max(10, (window.innerWidth || 1000) - 200);
-                        const maxTop = Math.max(10, (window.innerHeight || 800) - 60);
-
-                        if (!isNaN(leftVal) && !isNaN(topVal) && leftVal >= 0 && leftVal <= maxLeft && topVal >= 0 && topVal <= maxTop) {
-                            modal.style.left = pos.left;
-                            modal.style.top = pos.top;
-                            modal.style.transform = 'none';
-                            modal.style.right = 'auto';
-                            modal.style.bottom = 'auto';
-                        }
-                    }
-                } catch (e) {}
-            }
-
             document.body.appendChild(modal);
+
+            // Восстановление позиции под ключом LEGION_MODAL_POS. Читаем после
+            // вставки в DOM: clampPosition берёт реальные размеры окна.
+            // Для компактных окон позицию не читаем: их центрирует makeDraggable().
+            if (!options.compact) {
+                const pos = Utils.clampPosition(modal, Utils.loadSavedPos('LEGION_MODAL_POS'));
+                if (pos) {
+                    modal.style.left = `${pos.left}px`;
+                    modal.style.top = `${pos.top}px`;
+                    modal.style.transform = 'none';
+                    modal.style.right = 'auto';
+                    modal.style.bottom = 'auto';
+                }
+            }
             const closeBtn = modal.querySelector('#custom-close-btn') || document.getElementById('custom-close-btn');
             if (closeBtn) closeBtn.addEventListener('click', () => this.closeModals());
 
@@ -4908,20 +5241,20 @@ Object.assign(Utils, UtilsApi);
             // 11.6.1g: тумблер уведомлений о новых версиях.
             // Дефолт — включено (ключа в localStorage ещё нет). Значение читает
             // checkAddonUpdate() из main.js перед GM_notification.
-            const notifyOn = localStorage.getItem('LEGION_UPDATE_NOTIFY') !== 'false';
+            const notifyOn = Settings.get('updateNotify');
             const notifyChk = modal.querySelector('#modal-chk-update-notify');
             if (notifyChk) notifyChk.checked = notifyOn;
             notifyChk?.addEventListener('change', (e) => {
-                localStorage.setItem('LEGION_UPDATE_NOTIFY', String(e.target.checked));
+                Settings.set('updateNotify', !!e.target.checked);
             });
 
-            // 11.6.2b: боевой ассистент в походах. Дефолт — включено (ключа ещё нет);
+            // 11.6.2b: боевой ассистент в походах. Дефолт — включено;
             // значение читает CombatAssistant._tick() при каждом тике.
             const combatChk = modal.querySelector('#modal-chk-combat-assist');
             if (combatChk) {
-                combatChk.checked = localStorage.getItem('LEGION_COMBAT_ASSIST') !== 'false';
+                combatChk.checked = Settings.get('combatAssist');
                 combatChk.addEventListener('change', (e) => {
-                    localStorage.setItem('LEGION_COMBAT_ASSIST', String(e.target.checked));
+                    Settings.set('combatAssist', !!e.target.checked);
                 });
             }
 
@@ -5034,11 +5367,7 @@ Object.assign(Utils, UtilsApi);
 
                     // 2. Сохраняем выбор (страховка на случай закрытого
                     //    хранилища: дубль остаётся в UI._nativeFabDisabled).
-                    try {
-                        localStorage.setItem('LEGION_NATIVE_FAB', String(isEnabled));
-                    } catch (err) {
-                        dbg('[UI] LEGION_NATIVE_FAB: не удалось записать в localStorage', err);
-                    }
+                    Settings.set('nativeFab', isEnabled);
 
                     // 3. Пересчитываем режим: при включении сюда же приходит
                     //    возврат кнопки в бар игры.
@@ -5602,12 +5931,9 @@ Object.assign(Utils, UtilsApi);
         // в памяти (_nativeFabDisabled): тумблер работает до перезагрузки даже
         // без хранилища, а «мусорное» значение в нём трактуется как «включено».
         _nativeFabEnabled() {
-            try {
-                const raw = localStorage.getItem('LEGION_NATIVE_FAB');
-                if (raw === 'true') return true;
-                if (raw === 'false') return false;
-            } catch (e) {}
-            return this._nativeFabDisabled !== true;
+            // Settings.get() при недоступном хранилище вернёт дефолт, поэтому
+            // запрет из памяти (_nativeFabDisabled) проверяем первым.
+            return Settings.get('nativeFab') && this._nativeFabDisabled !== true;
         },
 
         // ПАТЧ 11.6.6g: открыта ли Шахта.
@@ -5762,16 +6088,15 @@ Object.assign(Utils, UtilsApi);
                 }
                 if (hasMoved) {
                     // Ограничиваем координаты рамками окна: иначе FAB можно утащить
-                    // за пределы экрана и потерять (позиция ещё и сохраняется в localStorage).
-                    const fabSize = 50; // Примерный размер FAB
-                    let newX = e.clientX - offX;
-                    let newY = e.clientY - offY;
-
-                    newX = Math.max(0, Math.min(newX, window.innerWidth - fabSize));
-                    newY = Math.max(0, Math.min(newY, window.innerHeight - fabSize));
-
-                    wrap.style.left = newX + 'px';
-                    wrap.style.top = newY + 'px';
+                    // за пределы экрана и потерять (позиция ещё и сохраняется).
+                    const clamped = Utils.clampPosition(
+                        wrap,
+                        { left: e.clientX - offX, top: e.clientY - offY },
+                        { width: 50, height: 50 }
+                    );
+                    if (!clamped) return;
+                    wrap.style.left = `${clamped.left}px`;
+                    wrap.style.top = `${clamped.top}px`;
                     wrap.style.right = 'auto';
                     wrap.style.bottom = 'auto';
                 }
@@ -5783,12 +6108,10 @@ Object.assign(Utils, UtilsApi);
                 btn.releasePointerCapture(e.pointerId);
 
                 if (hasMoved) {
-                    try {
-                        localStorage.setItem('LEGION_FAB_POS', JSON.stringify({
-                            left: wrap.style.left,
-                            top: wrap.style.top
-                        }));
-                    } catch (err) {}
+                    Utils.savePos('LEGION_FAB_POS', {
+                        left: wrap.style.left,
+                        top: wrap.style.top
+                    });
                 } else {
                     // ПАТЧ 11.6.6e: единая точка входа — toggleFabMenu() сама
                     // выбирает якорь (FAB или кнопка в баре города) и
@@ -6269,19 +6592,22 @@ Object.assign(Utils, UtilsApi);
             });
             hud.addEventListener('pointermove', (e) => {
                 if (!dragging) return;
-                hud.style.left = (e.clientX - offX) + 'px';
-                hud.style.top = (e.clientY - offY) + 'px';
+                const clamped = Utils.clampPosition(hud, {
+                    left: e.clientX - offX,
+                    top: e.clientY - offY
+                });
+                if (!clamped) return;
+                hud.style.left = `${clamped.left}px`;
+                hud.style.top = `${clamped.top}px`;
             });
             hud.addEventListener('pointerup', (e) => {
                 if (!dragging) return;
                 dragging = false;
                 hud.releasePointerCapture(e.pointerId);
-                try {
-                    localStorage.setItem('LEGION_PROFILE_POS', JSON.stringify({
-                        left: hud.style.left,
-                        top: hud.style.top
-                    }));
-                } catch (err) {}
+                Utils.savePos('LEGION_PROFILE_POS', {
+                    left: hud.style.left,
+                    top: hud.style.top
+                });
             });
         },
 
@@ -6295,23 +6621,12 @@ Object.assign(Utils, UtilsApi);
                 }
                 return;
             }
-            if (!hud) {
+            const isNewHud = !hud;
+            if (isNewHud) {
                 hud = document.createElement('div');
                 hud.id = DOM_IDS.playerHud;
                 hud.className = DOM_IDS.playerHud;
                 document.body.appendChild(hud);
-
-                // Восстановление позиции из localStorage (§ Задача 3)
-                try {
-                    const pos = JSON.parse(localStorage.getItem('LEGION_PROFILE_POS'));
-                    if (pos && pos.left && pos.top) {
-                        hud.style.left = pos.left;
-                        hud.style.top = pos.top;
-                        hud.style.right = 'auto';
-                        hud.style.bottom = 'auto';
-                    }
-                } catch (e) {}
-
                 this.setupPlayerHudDrag(hud);
             }
 
@@ -6334,6 +6649,18 @@ Object.assign(Utils, UtilsApi);
                         UI._hudTimer = null;
                     }
                 });
+            }
+
+            // Позиция восстанавливается после отрисовки контента: только тогда
+            // getBoundingClientRect знает реальную высоту карточки.
+            if (isNewHud) {
+                const pos = Utils.clampPosition(hud, Utils.loadSavedPos('LEGION_PROFILE_POS'));
+                if (pos) {
+                    hud.style.left = `${pos.left}px`;
+                    hud.style.top = `${pos.top}px`;
+                    hud.style.right = 'auto';
+                    hud.style.bottom = 'auto';
+                }
             }
 
             // Очищаем старый интервал перед установкой нового
@@ -6378,10 +6705,9 @@ Object.assign(Utils, UtilsApi);
          * v11.7.2: ЖИВОЕ ОБНОВЛЕНИЕ ПРОФИЛЯ + ПОДПИСКА НА LGLiveLink
          *
          * LGLiveLink хранит инстанс в замыкании site-live.js, поэтому
-         * единственная точка доступа — обёртка его open() (тот же приём,
-         * что _hookLiveLink в modules/party.js). window.fetch, LGMine и
-         * прочие нативные объекты НЕ патчатся: подписываемся только на
-         * штатное SSE-событие `me`. Хук идемпотентен.
+         * единственная точка доступа — общий LiveLinkBridge (core/live-link.js).
+         * window.fetch, LGMine и прочие нативные объекты НЕ патчатся:
+         * подписываемся только на штатное SSE-событие `me`.
          * ---------------------------------------------------------- */
 
         /** Перерисовать карточку целиком или обновить значения на месте. */
@@ -6518,84 +6844,24 @@ Object.assign(Utils, UtilsApi);
         },
 
         /**
-         * Подписаться на LGLiveLink `me`. Возвращает true, если хук уже стоит.
-         * Обёртка идемпотентна: Party._hookLiveLink может навернуть свой слой
-         * сверху — он вызывает наш open() и наш слушатель остаётся живым.
+         * Подписаться на `me` через единый LiveLinkBridge.
+         * Возвращает true, если мост уже стоит (или поставлен сразу).
          */
-        _hookHeroLiveLink() {
-            if (this._heroLiveHooked) return true;
-            const link = G.LGLiveLink;
-            if (!link || typeof link.open !== 'function') return false;
-
-            const self = this;
-            const origOpen = link.open;
-            const wrapper = function (opts) {
-                const instance = origOpen.apply(this, arguments);
-                try {
-                    if (instance && typeof instance.addEventListener === 'function') {
-                        self._heroLiveInstance = instance;
-                        instance.addEventListener('me', (e) => {
-                            try {
-                                const data = JSON.parse(e.data);
-                                if (data && data.hero) self._onHeroLiveUpdate(data.hero);
-                            } catch (err) {
-                                // Битую строку канала игнорируем: игра делает то же.
-                            }
-                        });
-                    }
-                } catch (err) {
-                    dbg('[UI] LGLiveLink: подписка на `me` не удалась:', err);
-                }
-                return instance;
-            };
-
-            this._heroLiveOrigOpen = origOpen;
-            this._heroLiveWrapper = wrapper;
-            this._heroLiveHooked = true;
-            this._heroLiveDead = false;
-            link.open = wrapper;
-            dbg('[UI] профиль: подписались на LGLiveLink `me`');
-            return true;
-        },
-
-        /** Поднять хук сейчас или подождать LGLiveLink (он грузится лениво). */
         ensureHeroLiveUpdates() {
-            if (this._heroLiveHooked) return true;
-            if (this._hookHeroLiveLink()) {
-                if (this._heroLiveRetryTimer) {
-                    clearInterval(this._heroLiveRetryTimer);
-                    this._heroLiveRetryTimer = null;
-                }
-                return true;
-            }
-            if (this._heroLiveRetryTimer) return false;
-            let tries = 0;
-            this._heroLiveRetryTimer = setInterval(() => {
-                tries += 1;
-                if (this._hookHeroLiveLink() || tries >= 60) {
-                    clearInterval(this._heroLiveRetryTimer);
-                    this._heroLiveRetryTimer = null;
-                }
-            }, 500);
-            return false;
+            if (this._heroLiveUnsubscribe) return true;
+            this._heroLiveDead = false;
+            this._heroLiveUnsubscribe = LiveLinkBridge.subscribe((hero) => {
+                this._onHeroLiveUpdate(hero);
+            });
+            return LiveLinkBridge.init();
         },
 
-        /** Снять обёртку LGLiveLink (shutdown при перезапуске скрипта). */
+        /** Снять подписку на LGLiveLink (shutdown при перезапуске скрипта). */
         _unhookHeroLiveLink() {
-            if (this._heroLiveRetryTimer) {
-                clearInterval(this._heroLiveRetryTimer);
-                this._heroLiveRetryTimer = null;
+            if (this._heroLiveUnsubscribe) {
+                try { this._heroLiveUnsubscribe(); } catch (e) {}
+                this._heroLiveUnsubscribe = null;
             }
-            const link = G.LGLiveLink;
-            if (link && this._heroLiveWrapper && link.open === this._heroLiveWrapper) {
-                link.open = this._heroLiveOrigOpen;
-            }
-            this._heroLiveWrapper = null;
-            this._heroLiveOrigOpen = null;
-            this._heroLiveInstance = null;
-            this._heroLiveHooked = false;
-            // Слушатель мог остаться в цепочке под чужим слоем (Party) —
-            // помечаем инстанс мёртвым, чтобы он не трогал DOM после shutdown.
             this._heroLiveDead = true;
         }
     };
@@ -8804,21 +9070,10 @@ Object.assign(Utils, UtilsApi);
         _copy(text) {
             const value = String(text == null ? '' : text);
             const manual = () => window.prompt('Скопируйте ссылку на билд:', value);
-            try {
-                if (typeof GM_setClipboard === 'function') {
-                    GM_setClipboard(value);
-                    UI.showToast('📋 Ссылка на билд скопирована');
-                    return;
-                }
-            } catch (err) { dbg('[BUILD SIM] GM_setClipboard:', err); }
-            try {
-                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-                    navigator.clipboard.writeText(value)
-                        .then(() => UI.showToast('📋 Ссылка на билд скопирована'), manual);
-                    return;
-                }
-            } catch (err) { dbg('[BUILD SIM] clipboard:', err); }
-            manual();
+            Utils.copyText(value).then((ok) => {
+                if (ok) UI.showToast('📋 Ссылка на билд скопирована');
+                else manual();
+            }, manual);
         },
 
         importBuild() {
@@ -10381,10 +10636,7 @@ Object.assign(Utils, UtilsApi);
         // Звук можно выключить чекбоксом «Звук» в фильтрах; выбор живёт в
         // localStorage. Чтение обёрнуто в try: в приватном режиме/при
         // запрете хранилища getItem бросает исключение и ронял бы модуль.
-        alertSoundEnabled: (() => {
-            try { return localStorage.getItem('LEGION_AUC_SOUND') !== 'false'; }
-            catch (e) { return true; }
-        })(),
+        alertSoundEnabled: Settings.get('auctionSound'),
 
         // 11.5.5: «Мои лоты» и «Избранное». favorites — Set id ПРЕДМЕТОВ
         // (в processed поле id — это id предмета, id лота живёт в lotId):
@@ -10589,42 +10841,13 @@ Object.assign(Utils, UtilsApi);
          */
         _marketRequest(method, path, body = null) {
             const { base, key } = this.marketServer();
-            const url = base + path;
-
-            return new Promise((resolve, reject) => {
-                if (typeof GM_xmlhttpRequest !== 'function') {
-                    reject(new Error('GM_xmlhttpRequest недоступен: проверьте @grant в шапке'));
-                    return;
-                }
-
-                GM_xmlhttpRequest({
-                    method,
-                    url,
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-Legion-Key': key
-                    },
-                    data: body === null ? undefined : JSON.stringify(body),
-                    timeout: this.MARKET_TIMEOUT,
-                    onload: (res) => {
-                        let payload = null;
-                        try {
-                            payload = res.responseText ? JSON.parse(res.responseText) : null;
-                        } catch (e) {
-                            payload = null;
-                        }
-                        if (res.status >= 200 && res.status < 300) {
-                            resolve(payload);
-                            return;
-                        }
-                        const err = new Error(payload?.message || `HTTP ${res.status}`);
-                        err.status = res.status;
-                        reject(err);
-                    },
-                    onerror: () => reject(new Error(`Сервер статистики недоступен: ${url}`)),
-                    ontimeout: () => reject(new Error(`Сервер статистики не ответил за ${this.MARKET_TIMEOUT / 1000} с: ${url}`)),
-                    onabort: () => reject(new Error('Запрос статистики отменён'))
-                });
+            return Utils.gmJson(method, base + path, {
+                body,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Legion-Key': key
+                },
+                timeout: this.MARKET_TIMEOUT
             });
         },
 
@@ -12722,7 +12945,7 @@ Object.assign(Utils, UtilsApi);
                 document.getElementById('auction-sound')?.addEventListener('change', (e) => {
                     this.alertSoundEnabled = e.target.checked;
                     try {
-                        localStorage.setItem('LEGION_AUC_SOUND', String(this.alertSoundEnabled));
+                        Settings.set('auctionSound', this.alertSoundEnabled);
                     } catch (err) {
                         dbg('[AUCTION] не удалось сохранить настройку звука:', err);
                     }
@@ -13079,7 +13302,7 @@ const Players = {
                     from: msg.from,
                     to: msg.to,
                     text: msg.text,
-                    time: msg.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    time: msg.time || Utils.formatClock(),
                     ts: msg.ts || Date.now()
                 });
                 const trimmed = history.slice(-50);
@@ -13160,7 +13383,7 @@ const Players = {
 
                 // Сохраняем историю и обновляем UI
                 const myNick = this.getMyNick() || 'Я';
-                const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const timeStr = Utils.formatClock();
                 this.saveDMMessage(nick, { from: myNick, to: nick, text: cleanText, time: timeStr, ts: Date.now() });
 
                 if (this.currentDMPeer && this.currentDMPeer.toLowerCase() === nick.toLowerCase()) {
@@ -13658,14 +13881,12 @@ const PocketCity = (() => {
 
         /** Сохранён ли режим закрепа. Любая ошибка хранилища = «выключен». */
         isPinned() {
-            try { return localStorage.getItem('LEGION_POCKET_CITY_PINNED') === 'true'; }
-            catch (e) { return false; }
+            return Settings.get('pocketCityPinned');
         },
 
         /** Запоминаем выбранный режим, чтобы он пережил перезагрузку страницы. */
         _setPinnedFlag(isPinned) {
-            try { localStorage.setItem('LEGION_POCKET_CITY_PINNED', String(!!isPinned)); }
-            catch (e) { dbg('Карманный Город: не удалось сохранить режим закрепа', e); }
+            Settings.set('pocketCityPinned', !!isPinned);
         },
 
         /** Закрепить: закрыть полное окно и показать мини-виджет. */
@@ -13703,22 +13924,14 @@ const PocketCity = (() => {
             document.body.appendChild(el);
             PocketCity._pinEl = el;
 
-            // Восстановление позиции: проверяем, что координаты не увели
-            // виджет за пределы экрана (после смены разрешения/зума).
-            try {
-                const pos = JSON.parse(localStorage.getItem('LEGION_POCKET_CITY_POS') || 'null');
-                if (pos && pos.left && pos.top) {
-                    const leftVal = parseInt(pos.left, 10);
-                    const topVal = parseInt(pos.top, 10);
-                    if (!isNaN(leftVal) && !isNaN(topVal)
-                        && leftVal >= 0 && leftVal <= window.innerWidth - 120
-                        && topVal >= 0 && topVal <= window.innerHeight - 80) {
-                        el.style.left = pos.left;
-                        el.style.top = pos.top;
-                        el.style.right = 'auto';
-                    }
-                }
-            } catch (e) {}
+            // Восстановление позиции: clampPosition не даёт виджету уехать
+            // за пределы экрана после смены разрешения/зума.
+            const pos = Utils.clampPosition(el, Utils.loadSavedPos('LEGION_POCKET_CITY_POS'));
+            if (pos) {
+                el.style.left = `${pos.left}px`;
+                el.style.top = `${pos.top}px`;
+                el.style.right = 'auto';
+            }
 
             UI.makeDraggable(el, '.lg-pc-widget-head', 'LEGION_POCKET_CITY_POS');
 
@@ -14571,11 +14784,7 @@ const PocketCity = (() => {
             const max = +L.max || 5;
             const untilMs = (L.until && +L.until < 1e12) ? +L.until * 1000 : (+L.until || 0);
             const left = Math.max(0, untilMs - Date.now());
-            // ceil: на последней секунде показываем 00:01, а не 00:00 раньше времени.
-            const total = Math.ceil(left / 1000);
-            const mm = String(Math.floor(total / 60)).padStart(2, '0');
-            const ss = String(total % 60).padStart(2, '0');
-            return `Отряд: ${members}/${max} · Лидер: ${L.leader || '—'} · ${mm}:${ss}`;
+            return `Отряд: ${members}/${max} · Лидер: ${L.leader || '—'} · ${Utils.formatDuration(left)}`;
         },
 
         /** Обновляет только текст подписи (кнопки и их состояние не трогаем). */
@@ -14748,8 +14957,8 @@ const PocketCity = (() => {
         },
 
         _tick() {
-            // Тумблер в настройках аддона (ключ LEGION_COMBAT_ASSIST, дефолт — вкл).
-            const enabled = localStorage.getItem('LEGION_COMBAT_ASSIST') !== 'false';
+            // Тумблер в настройках аддона (Settings.combatAssist, дефолт — вкл).
+            const enabled = Settings.get('combatAssist');
             if (!enabled) {
                 this._clear();
                 return;
@@ -15254,12 +15463,10 @@ const PocketCity = (() => {
         _lastHpTick: 0,      // Date.now() прошлого тика — троттлинг HP_TICK_MIN_MS
         _perfObserver: null, // PerformanceObserver: resource-записи /api/me, /api/qact
         // v11.6.6: живой канал игры (LGLiveLink) — штатный источник HP.
-        _liveLinkHooked: false,  // обёртка LGLiveLink.open установлена
-        _liveLinkSeen: false,    // пришло хотя бы одно событие `me`
-        _liveLinkDead: false,    // инстанс выключен (destroy) — события игнорируем
-        _liveLinkOrigOpen: null, // оригинальный LGLiveLink.open (для снятия хука)
-        _liveLinkWrapper: null,  // наша обёртка (identity-проверка при unhook)
-        _liveLinkInstance: null, // последний открытый инстанс канала
+        _liveLinkHooked: false,       // подписка через LiveLinkBridge стоит
+        _liveLinkSeen: false,         // пришло хотя бы одно событие `me`
+        _liveLinkDead: false,         // инстанс выключен (destroy) — события игнорируем
+        _liveLinkUnsubscribe: null,   // функция отписки LiveLinkBridge.subscribe
         _lastStates: null,       // последний GET /party/:id/state (кэш панели)
         _lastSelfHp: null,       // {hp, maxHp} последней отрисовки — фильтр повторов
         _cachedLogin: '',    // последний ник из /api/me — для синхронного рендера
@@ -15342,6 +15549,15 @@ const PocketCity = (() => {
                 dbg('[PARTY] GM_setValue недоступен:', e);
             }
             try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+        },
+
+        /** Адаптер GM-хранилища для общих Utils.loadSavedPos/savePos. */
+        _posStore() {
+            return {
+                get: (key) => this._gmGet(key, null),
+                set: (key, value) => this._gmSet(key, value),
+                remove: (key) => this._gmSet(key, null)
+            };
         },
 
         /** Сохранённое состояние пати либо null, если его нет/оно битое. */
@@ -15558,66 +15774,36 @@ const PocketCity = (() => {
             const auth = options.auth !== false;
             const url = this.getBaseUrl() + path;
 
-            return new Promise((resolve, reject) => {
-                if (typeof GM_xmlhttpRequest !== 'function') {
-                    reject(new Error('GM_xmlhttpRequest недоступен: проверьте @grant в шапке'));
-                    return;
+            const headers = { 'Content-Type': 'application/json' };
+            // v11.6.0g-6: без этого заголовка сервер отвечает 401 — ключ
+            // проверяется до роутинга, включая POST /party и /party/join.
+            headers['X-Legion-Key'] = this.API_KEY;
+            const state = this._readState();
+            if (auth && state?.sessionId) {
+                headers.Authorization = 'Bearer ' + state.sessionId;
+            }
+
+            return Utils.gmJson(method, url, {
+                body: options.body,
+                headers,
+                timeout: this.REQUEST_TIMEOUT
+            }).catch((err) => {
+                // 401, 403, 404 на bearer-эндпоинте = сессия мертва или группа
+                // не существует (кик, выход владельца, удалённая пати).
+                // POST /party и POST /party/join идут с auth:false.
+                if ((err.status === 401 || err.status === 403 || err.status === 404) && auth) {
+                    this._resetLocalState();
+                    if (state && !path.endsWith('/leave')) {
+                        UI.showToast('Вы вышли из пати или группа распущена', true);
+                    }
                 }
 
-                const headers = { 'Content-Type': 'application/json' };
-                // v11.6.0g-6: без этого заголовка сервер отвечает 401 — ключ
-                // проверяется до роутинга, включая POST /party и /party/join.
-                headers['X-Legion-Key'] = this.API_KEY;
-                const state = this._readState();
-                if (auth && state?.sessionId) {
-                    headers.Authorization = 'Bearer ' + state.sessionId;
+                if (err.status) {
+                    err.message = this._errorText(err.status, err.body, `HTTP ${err.status}`);
+                    err.code = err.code || err.body?.error || null;
+                    err.sessionExpired = err.body?.code === 'session_expired';
                 }
-
-                const data = options.body === undefined || options.body === null
-                    ? null
-                    : JSON.stringify(options.body);
-
-                GM_xmlhttpRequest({
-                    method,
-                    url,
-                    headers,
-                    data: data === null ? undefined : data,
-                    timeout: this.REQUEST_TIMEOUT,
-                    onload: (res) => {
-                        let payload = null;
-                        try {
-                            payload = res.responseText ? JSON.parse(res.responseText) : null;
-                        } catch (e) {
-                            payload = null;
-                        }
-
-                        if (res.status >= 200 && res.status < 300) {
-                            resolve(payload);
-                            return;
-                        }
-
-                        // 401, 403, 404 на bearer-эндпоинте = сессия мертва или группа не существует
-                        // (кик, выход владельца, удалённая пати). POST /party и
-                        // POST /party/join идут с auth:false и сюда не попадают.
-                        // Локальное состояние чистим сразу, иначе клиент
-                        // застрянет в «пати», которой уже нет.
-                        if ((res.status === 401 || res.status === 403 || res.status === 404) && auth) {
-                            this._resetLocalState();
-                            if (state && !path.endsWith('/leave')) {
-                                UI.showToast('Вы вышли из пати или группа распущена', true);
-                            }
-                        }
-
-                        const err = new Error(this._errorText(res.status, payload, `HTTP ${res.status}`));
-                        err.status = res.status;
-                        err.code = payload?.error || null;
-                        err.sessionExpired = payload?.code === 'session_expired';
-                        reject(err);
-                    },
-                    onerror: () => reject(new Error(`Сервер пати недоступен: ${url}`)),
-                    ontimeout: () => reject(new Error(`Сервер пати не ответил за ${this.REQUEST_TIMEOUT / 1000} с: ${url}`)),
-                    onabort: () => reject(new Error('Запрос к серверу пати отменён'))
-                });
+                throw err;
             });
         },
 
@@ -15829,10 +16015,8 @@ const PocketCity = (() => {
             // событиям игры и иначе дёргал бы панель из-под курсора.
             if (el.classList.contains('party-dragging')) return;
 
-            const pos = this._gmGet(this.DRAG_KEY, null);
-            const left = Number(pos?.left);
-            const top = Number(pos?.top);
-            if (!Number.isFinite(left) || !Number.isFinite(top)) {
+            const pos = Utils.loadSavedPos(this.DRAG_KEY, null, this._posStore());
+            if (!pos) {
                 el.style.left = '';
                 el.style.top = '';
                 el.style.right = '20px';
@@ -15840,8 +16024,8 @@ const PocketCity = (() => {
                 return;
             }
 
-            el.style.left = `${Math.round(left)}px`;
-            el.style.top = `${Math.round(top)}px`;
+            el.style.left = `${Math.round(pos.left)}px`;
+            el.style.top = `${Math.round(pos.top)}px`;
             el.style.right = 'auto';
             el.style.bottom = 'auto';
             this._clampHud(el);
@@ -15864,10 +16048,14 @@ const PocketCity = (() => {
             const rect = el.getBoundingClientRect();
             if (!rect.width && !rect.height) return; // оба блока скрыты
 
-            const maxLeft = Math.max(0, (window.innerWidth || 0) - rect.width);
-            const maxTop = Math.max(0, (window.innerHeight || 0) - rect.height);
-            el.style.left = `${Math.round(Math.min(Math.max(0, left), maxLeft))}px`;
-            el.style.top = `${Math.round(Math.min(Math.max(0, top), maxTop))}px`;
+            const pos = Utils.clampPosition(
+                el,
+                { left, top },
+                { width: rect.width, height: rect.height }
+            );
+            if (!pos) return;
+            el.style.left = `${Math.round(pos.left)}px`;
+            el.style.top = `${Math.round(pos.top)}px`;
             el.style.right = 'auto';
             el.style.bottom = 'auto';
         },
@@ -15889,13 +16077,13 @@ const PocketCity = (() => {
                 if (!drag) return;
                 const hud = document.getElementById(this.HUD_ID);
                 if (!hud) return;
-                const rect = hud.getBoundingClientRect();
-                const maxLeft = Math.max(0, (window.innerWidth || 0) - rect.width);
-                const maxTop = Math.max(0, (window.innerHeight || 0) - rect.height);
-                const left = Math.min(Math.max(0, drag.left + (e.clientX - drag.startX)), maxLeft);
-                const top = Math.min(Math.max(0, drag.top + (e.clientY - drag.startY)), maxTop);
-                hud.style.left = `${Math.round(left)}px`;
-                hud.style.top = `${Math.round(top)}px`;
+                const pos = Utils.clampPosition(hud, {
+                    left: drag.left + (e.clientX - drag.startX),
+                    top: drag.top + (e.clientY - drag.startY)
+                });
+                if (!pos) return;
+                hud.style.left = `${Math.round(pos.left)}px`;
+                hud.style.top = `${Math.round(pos.top)}px`;
                 hud.style.right = 'auto';
                 hud.style.bottom = 'auto';
                 if (e.cancelable) e.preventDefault();
@@ -15915,7 +16103,11 @@ const PocketCity = (() => {
                 const left = parseFloat(hud.style.left);
                 const top = parseFloat(hud.style.top);
                 if (Number.isFinite(left) && Number.isFinite(top)) {
-                    this._gmSet(this.DRAG_KEY, { left: Math.round(left), top: Math.round(top) });
+                    Utils.savePos(
+                        this.DRAG_KEY,
+                        { left: Math.round(left), top: Math.round(top) },
+                        this._posStore()
+                    );
                 }
             };
 
@@ -16304,16 +16496,8 @@ const PocketCity = (() => {
             row.className = 'party-log-row';
             const color = this.LOG_COLORS[ev?.type] || this.LOG_DEFAULT_COLOR;
             row.style.cssText = `font-size:11px; line-height:1.45; word-break:break-word; color:${color};`;
-            row.textContent = `[${this._formatLogTime(ev?.createdAt)}] ${ev?.login || '?'}: ${ev?.text || ''}`;
+            row.textContent = `[${Utils.formatClock(ev?.createdAt)}] ${ev?.login || '?'}: ${ev?.text || ''}`;
             return row;
-        },
-
-        /** createdAt (ms) -> HH:MM в локальной зоне браузера. */
-        _formatLogTime(ts) {
-            const value = Number(ts);
-            const d = new Date(Number.isFinite(value) ? value : Date.now());
-            if (Number.isNaN(d.getTime())) return '--:--';
-            return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
         },
 
         /* ---------------------------------------------------------- */
@@ -16603,10 +16787,7 @@ const PocketCity = (() => {
 
             body.innerHTML = this._chatMessages.map((m) => {
                 const isSelf = String(m.login || '').toLowerCase() === selfLogin;
-                const d = new Date(m.at || Date.now());
-                const hh = String(d.getHours()).padStart(2, '0');
-                const mm = String(d.getMinutes()).padStart(2, '0');
-                const timeStr = `${hh}:${mm}`;
+                const timeStr = Utils.formatClock(m.at || Date.now());
                 const loginCls = isSelf ? 'party-chat-nick party-chat-self' : 'party-chat-nick';
                 return `
                     <div class="party-chat-msg ${isSelf ? 'is-self' : ''}">
@@ -16832,65 +17013,29 @@ const PocketCity = (() => {
          * @returns {boolean} хук стоит (или уже стоял) и события доступны
          */
         _hookLiveLink() {
-            const link = G.LGLiveLink;
-            if (!link || typeof link.open !== 'function') return false;
-            if (this._liveLinkWrapper && link.open === this._liveLinkWrapper) {
+            if (this._liveLinkUnsubscribe) {
                 this._liveLinkHooked = true;
                 this._liveLinkDead = false;
                 return true;
             }
 
-            const self = this;
-            const origOpen = link.open;
-
-            // Обёртка обязана быть обычной function: игру интересует только
-            // возвращённый инстанс, но apply(this) сохраняет поведение, если
-            // LGLiveLink позовут как метод.
-            const wrapper = function (opts) {
-                const instance = origOpen.apply(this, arguments);
-                try {
-                    if (instance && typeof instance.addEventListener === 'function') {
-                        self._liveLinkInstance = instance;
-                        instance.addEventListener('me', (e) => {
-                            try {
-                                const data = JSON.parse(e.data);
-                                if (data && data.hero) self._onHeroUpdate(data.hero);
-                            } catch (err) {
-                                // Битую строку канала игнорируем: игра делает то же.
-                            }
-                        });
-                    }
-                } catch (err) {
-                    console.warn('[PARTY] LGLiveLink: подписка на `me` не удалась:', err);
-                }
-                return instance;
-            };
-
-            this._liveLinkOrigOpen = origOpen;
-            this._liveLinkWrapper = wrapper;
+            // v11.7.2.1: единственный хук LGLiveLink.open живёт в
+            // core/live-link.js. Здесь только подписка на событие `me`.
             this._liveLinkDead = false;
+            this._liveLinkUnsubscribe = LiveLinkBridge.subscribe((hero) => {
+                this._onHeroUpdate(hero);
+            });
             this._liveLinkHooked = true;
-            link.open = wrapper;
-            dbg('[PARTY] HP: подписались на LGLiveLink `me`');
+            dbg('[PARTY] HP: подписались на LGLiveLink `me` через LiveLinkBridge');
             return true;
         },
 
-        /**
-         * v11.6.6: снять обёртку (destroy при перезапуске скрипта).
-         *
-         * Проверяем, что в link.open всё ещё наша обёртка: если поверх уже
-         * навернулся новый инстанс скрипта, чужой хук не трогаем — иначе
-         * сломали бы ему поток. Свой инстанс при этом помечен мёртвым и
-         * событий не обрабатывает.
-         */
+        /** Снять подписку (destroy при перезапуске скрипта). */
         _unhookLiveLink() {
-            const link = G.LGLiveLink;
-            if (link && this._liveLinkWrapper && link.open === this._liveLinkWrapper) {
-                link.open = this._liveLinkOrigOpen;
+            if (this._liveLinkUnsubscribe) {
+                try { this._liveLinkUnsubscribe(); } catch (e) {}
+                this._liveLinkUnsubscribe = null;
             }
-            this._liveLinkWrapper = null;
-            this._liveLinkOrigOpen = null;
-            this._liveLinkInstance = null;
             this._liveLinkHooked = false;
         },
 
@@ -17307,50 +17452,6 @@ const PocketCity = (() => {
             if (this._readState()) this.startHpSync();
         },
 
-        /**
-         * Копирование кода приглашения. navigator.clipboard требует secure
-         * context и разрешения — при отказе выделяем текст в поле, чтобы
-         * пользователь скопировал его вручную (Ctrl+C).
-         */
-        async _copy(text, fallbackEl = null) {
-            const value = String(text ?? '');
-            try {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    await navigator.clipboard.writeText(value);
-                    return true;
-                }
-            } catch (e) {
-                dbg('[PARTY] clipboard.writeText недоступен:', e);
-            }
-
-            if (fallbackEl) {
-                try {
-                    fallbackEl.focus();
-                    fallbackEl.select();
-                    if (typeof fallbackEl.setSelectionRange === 'function') {
-                        fallbackEl.setSelectionRange(0, value.length);
-                    }
-                } catch (e) {
-                    dbg('[PARTY] выделить текст не удалось:', e);
-                }
-                return false;
-            }
-
-            // Совсем старый браузер без Clipboard API: execCommand-фолбэк.
-            try {
-                const ta = document.createElement('textarea');
-                ta.value = value;
-                ta.style.cssText = 'position:fixed; top:-1000px; left:-1000px; opacity:0;';
-                document.body.appendChild(ta);
-                ta.select();
-                const ok = document.execCommand('copy');
-                ta.remove();
-                return ok;
-            } catch (e) {
-                return false;
-            }
-        },
-
         async open() {
             const state = this.partyState();
 
@@ -17617,7 +17718,23 @@ const PocketCity = (() => {
 
             modal.querySelector('#party-copy-token')?.addEventListener('click', async () => {
                 const input = modal.querySelector('#party-token-input');
-                const ok = await this._copy(party.inviteToken || '', input);
+                const value = String(party.inviteToken || '');
+                let ok = false;
+                try { ok = await Utils.copyText(value); } catch (e) { ok = false; }
+
+                // Буфер недоступен — выделяем токен в поле для ручного Ctrl+C.
+                if (!ok && input) {
+                    try {
+                        input.focus();
+                        input.select();
+                        if (typeof input.setSelectionRange === 'function') {
+                            input.setSelectionRange(0, value.length);
+                        }
+                    } catch (e) {
+                        dbg('[PARTY] выделить текст не удалось:', e);
+                    }
+                }
+
                 UI.showToast(
                     ok ? 'Код приглашения скопирован' : 'Скопируйте код вручную (Ctrl+C)',
                     !ok
@@ -20278,12 +20395,6 @@ const PocketCity = (() => {
         const row = (label, value, cls) => '<div class="lgu-gl-row"><span>' + esc(label) + '</span>'
             + '<b' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(value) + '</b></div>';
 
-        const whenText = (ms) => {
-            try {
-                return new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-            } catch (e) { return ''; }
-        };
-
         const memberMeta = (m) => [m.cls, m.level ? m.level + ' ур.' : '']
             .filter(Boolean).join(' · ');
 
@@ -20368,7 +20479,7 @@ const PocketCity = (() => {
 
             parts.push('</div>');
             parts.push('<p class="lgu-gl-note lgu-gl-foot">Данные: /api/guilds/guild · обновлено в '
-                + esc(whenText(s.updatedAt)) + '</p>');
+                + esc(Utils.formatClock(s.updatedAt)) + '</p>');
             return parts.join('');
         };
 
@@ -20936,11 +21047,14 @@ const PocketCity = (() => {
     // (build.js просто конкатенирует файлы в описанном ниже порядке):
     //   core/constants.js    -> G, DEBUG, dbg, RAND_ID, DOM_IDS, API_BASE, Utils={}
     //   core/utils-format.js -> Utils.calculateMedian / formatMoney / parseCoinsText / formatCoinsHtml / formatTimeLeft
-    //   core/utils-api.js    -> Utils.apiPath / fetchApi
+    //                           + formatClock / formatDuration
+    //   core/utils-api.js    -> Utils.apiPath / fetchApi / gmJson
     //   core/utils-art.js    -> Utils.getItemArtSvg / getItemArtHtml / getItemName / getItemIcon + декор UI
     //   core/utils.js        -> Utils.copyText / insertToQuestChat / updateOnlinePlayers
+    //                           + normalizePos / loadSavedPos / savePos / clampPosition
     //   core/styles.js -> STYLES
     //   core/hooks.js  -> перехватчики LGCity / LGAuction / LGQuest
+    //   core/live-link.js -> LiveLinkBridge (единый хук LGLiveLink.open)
     //   core/ui-templates.js -> UITemplates (HTML: FAB-меню, модалки, HUD)
     //   core/ui.js     -> UI
     //   modules/*      -> BuildSim, HeroPlanner, Auction, Players,
@@ -20965,9 +21079,7 @@ const PocketCity = (() => {
     // запрос. Сравнение версий — по числовым сегментам (11.7.0 > 11.6.10).
     // ============================================================
     function checkAddonUpdate() {
-        try {
-            if (localStorage.getItem('LEGION_UPDATE_NOTIFY') === 'false') return;
-        } catch (e) { return; }
+        if (!Settings.get('updateNotify')) return;
         if (typeof GM_xmlhttpRequest !== 'function') return;
 
         const current = (typeof GM_info !== 'undefined' && GM_info.script) ? String(GM_info.script.version || '') : '';
@@ -20988,14 +21100,8 @@ const PocketCity = (() => {
             return 0;
         };
 
-        GM_xmlhttpRequest({
-            method: 'GET',
-            url: String(base).replace(/\/+$/, '') + '/latest-version',
-            timeout: 10000,
-            onload(res) {
-                if (!res || res.status !== 200) return;
-                let data = null;
-                try { data = JSON.parse(res.responseText); } catch (e) { return; }
+        Utils.gmJson('GET', String(base).replace(/\/+$/, '') + '/latest-version', { timeout: 10000 })
+            .then((data) => {
                 const latest = String((data && data.version) || '');
                 if (!latest || cmp(latest, current) <= 0) return;
 
@@ -21014,8 +21120,10 @@ const PocketCity = (() => {
                 } else if (typeof UI !== 'undefined' && UI.showToast) {
                     UI.showToast(`🔔 Доступна версия ${latest}`, false, go);
                 }
-            }
-        });
+            })
+            .catch(() => {
+                // Нет сети/сервер недоступен — проверка версии не критична.
+            });
     }
 
     // ============================================================
@@ -21067,26 +21175,20 @@ const PocketCity = (() => {
         fabWrap.innerHTML = UITemplates.fabMenu(typeof GM_info !== 'undefined' && GM_info.script ? GM_info.script.version : '11.7.0', DOM_IDS);
         document.body.appendChild(fabWrap);
 
-        // Восстановление позиции FAB из localStorage (§ Задача 2)
-        try {
-            const pos = JSON.parse(localStorage.getItem('LEGION_FAB_POS'));
-            if (pos && pos.left && pos.top) {
-                const leftVal = parseInt(pos.left, 10);
-                const topVal = parseInt(pos.top, 10);
-                const fabSize = 50;
-
-                // Проверяем, что позиция не за пределами экрана
-                if (!isNaN(leftVal) && !isNaN(topVal) && leftVal >= 0 && leftVal <= window.innerWidth - fabSize && topVal >= 0 && topVal <= window.innerHeight - fabSize) {
-                    fabWrap.style.left = pos.left;
-                    fabWrap.style.top = pos.top;
-                    fabWrap.style.right = 'auto';
-                    fabWrap.style.bottom = 'auto';
-                } else {
-                    // Если позиция битая (за экраном) — сбрасываем
-                    localStorage.removeItem('LEGION_FAB_POS');
-                }
-            }
-        } catch(e) {}
+        // Восстановление позиции FAB: единые loadSavedPos/clampPosition.
+        const fabPos = Utils.clampPosition(
+            fabWrap,
+            Utils.loadSavedPos('LEGION_FAB_POS'),
+            { width: 50, height: 50 }
+        );
+        if (fabPos) {
+            fabWrap.style.left = `${fabPos.left}px`;
+            fabWrap.style.top = `${fabPos.top}px`;
+            fabWrap.style.right = 'auto';
+            fabWrap.style.bottom = 'auto';
+        } else {
+            Utils.savePos('LEGION_FAB_POS', null);
+        }
 
         const fabBtn = document.getElementById(DOM_IDS.fabBtn) || document.getElementById('legion-fab-btn');
         const fabMenu = document.getElementById(DOM_IDS.fabMenu) || document.getElementById('legion-fab-menu');
@@ -21212,7 +21314,7 @@ const PocketCity = (() => {
                     clearInterval(UI._hudTimer);
                     UI._hudTimer = null;
                 }
-                // v11.7.2: снимаем live-хук профиля (LGLiveLink `me`), чтобы
+                // v11.7.2: снимаем подписку профиля на LGLiveLink `me`, чтобы
                 // старый инстанс не обновлял несуществующую карточку.
                 try { UI._unhookHeroLiveLink?.(); } catch (e) {}
                 // ПАТЧ 11.6.5g: снимаем наблюдатель за нативным HUD, отложенный
@@ -21248,6 +21350,9 @@ const PocketCity = (() => {
                 // старый инстанс продолжал бы слушать запросы игры (/api/me,
                 // /api/qact) и слать state на наш сервер после перезапуска.
                 Party.destroy();
+                // v11.7.2.1: единый мост LGLiveLink снимает оставшиеся
+                // подписки и возвращает оригинальный LGLiveLink.open.
+                try { LiveLinkBridge.destroy(); } catch (e) {}
                 // 11.7.2: снимаем интервал /heartbeat + /users и удаляем
                 // простыню подсветки, иначе после перезапуска остались бы два
                 // поллинга и дублирующий <style>.

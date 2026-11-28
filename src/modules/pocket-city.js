@@ -136,14 +136,12 @@ const PocketCity = (() => {
 
         /** Сохранён ли режим закрепа. Любая ошибка хранилища = «выключен». */
         isPinned() {
-            try { return localStorage.getItem('LEGION_POCKET_CITY_PINNED') === 'true'; }
-            catch (e) { return false; }
+            return Settings.get('pocketCityPinned');
         },
 
         /** Запоминаем выбранный режим, чтобы он пережил перезагрузку страницы. */
         _setPinnedFlag(isPinned) {
-            try { localStorage.setItem('LEGION_POCKET_CITY_PINNED', String(!!isPinned)); }
-            catch (e) { dbg('Карманный Город: не удалось сохранить режим закрепа', e); }
+            Settings.set('pocketCityPinned', !!isPinned);
         },
 
         /** Закрепить: закрыть полное окно и показать мини-виджет. */
@@ -181,22 +179,14 @@ const PocketCity = (() => {
             document.body.appendChild(el);
             PocketCity._pinEl = el;
 
-            // Восстановление позиции: проверяем, что координаты не увели
-            // виджет за пределы экрана (после смены разрешения/зума).
-            try {
-                const pos = JSON.parse(localStorage.getItem('LEGION_POCKET_CITY_POS') || 'null');
-                if (pos && pos.left && pos.top) {
-                    const leftVal = parseInt(pos.left, 10);
-                    const topVal = parseInt(pos.top, 10);
-                    if (!isNaN(leftVal) && !isNaN(topVal)
-                        && leftVal >= 0 && leftVal <= window.innerWidth - 120
-                        && topVal >= 0 && topVal <= window.innerHeight - 80) {
-                        el.style.left = pos.left;
-                        el.style.top = pos.top;
-                        el.style.right = 'auto';
-                    }
-                }
-            } catch (e) {}
+            // Восстановление позиции: clampPosition не даёт виджету уехать
+            // за пределы экрана после смены разрешения/зума.
+            const pos = Utils.clampPosition(el, Utils.loadSavedPos('LEGION_POCKET_CITY_POS'));
+            if (pos) {
+                el.style.left = `${pos.left}px`;
+                el.style.top = `${pos.top}px`;
+                el.style.right = 'auto';
+            }
 
             UI.makeDraggable(el, '.lg-pc-widget-head', 'LEGION_POCKET_CITY_POS');
 
@@ -1049,11 +1039,7 @@ const PocketCity = (() => {
             const max = +L.max || 5;
             const untilMs = (L.until && +L.until < 1e12) ? +L.until * 1000 : (+L.until || 0);
             const left = Math.max(0, untilMs - Date.now());
-            // ceil: на последней секунде показываем 00:01, а не 00:00 раньше времени.
-            const total = Math.ceil(left / 1000);
-            const mm = String(Math.floor(total / 60)).padStart(2, '0');
-            const ss = String(total % 60).padStart(2, '0');
-            return `Отряд: ${members}/${max} · Лидер: ${L.leader || '—'} · ${mm}:${ss}`;
+            return `Отряд: ${members}/${max} · Лидер: ${L.leader || '—'} · ${Utils.formatDuration(left)}`;
         },
 
         /** Обновляет только текст подписи (кнопки и их состояние не трогаем). */

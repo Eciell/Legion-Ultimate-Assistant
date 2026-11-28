@@ -424,12 +424,6 @@
         const row = (label, value, cls) => '<div class="lgu-gl-row"><span>' + esc(label) + '</span>'
             + '<b' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(value) + '</b></div>';
 
-        const whenText = (ms) => {
-            try {
-                return new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-            } catch (e) { return ''; }
-        };
-
         const memberMeta = (m) => [m.cls, m.level ? m.level + ' ур.' : '']
             .filter(Boolean).join(' · ');
 
@@ -514,7 +508,7 @@
 
             parts.push('</div>');
             parts.push('<p class="lgu-gl-note lgu-gl-foot">Данные: /api/guilds/guild · обновлено в '
-                + esc(whenText(s.updatedAt)) + '</p>');
+                + esc(Utils.formatClock(s.updatedAt)) + '</p>');
             return parts.join('');
         };
 

@@ -2201,21 +2201,10 @@
         _copy(text) {
             const value = String(text == null ? '' : text);
             const manual = () => window.prompt('Скопируйте ссылку на билд:', value);
-            try {
-                if (typeof GM_setClipboard === 'function') {
-                    GM_setClipboard(value);
-                    UI.showToast('📋 Ссылка на билд скопирована');
-                    return;
-                }
-            } catch (err) { dbg('[BUILD SIM] GM_setClipboard:', err); }
-            try {
-                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-                    navigator.clipboard.writeText(value)
-                        .then(() => UI.showToast('📋 Ссылка на билд скопирована'), manual);
-                    return;
-                }
-            } catch (err) { dbg('[BUILD SIM] clipboard:', err); }
-            manual();
+            Utils.copyText(value).then((ok) => {
+                if (ok) UI.showToast('📋 Ссылка на билд скопирована');
+                else manual();
+            }, manual);
         },
 
         importBuild() {

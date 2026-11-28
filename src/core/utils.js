@@ -195,6 +195,104 @@
             }
 
             return updated;
+        },
+
+        /* ------------------------------------------------------------
+         * v11.7.2.1: единое хранение и удержание позиций окон.
+         * Формат значения — { left, top } в пикселях. Старые записи вида
+         * "123px" читаются: parseInt снимает единицы.
+         * ---------------------------------------------------------- */
+
+        /** Нормализовать { left, top } (строки/числа) в целые пиксели. */
+        normalizePos(pos) {
+            if (!pos || typeof pos !== 'object') return null;
+            const left = parseInt(pos.left, 10);
+            const top = parseInt(pos.top, 10);
+            return (Number.isFinite(left) && Number.isFinite(top))
+                ? { left, top }
+                : null;
+        },
+
+        /**
+         * Прочитать сохранённую позицию.
+         * @param {string} key ключ localStorage (или GM-хранилища)
+         * @param {object|null} fallback значение при отсутствии/ошибке
+         * @param {{get: Function}|null} storage адаптер GM-хранилища (необязательно)
+         */
+        loadSavedPos(key, fallback = null, storage = null) {
+            try {
+                let raw;
+                if (storage && typeof storage.get === 'function') raw = storage.get(key);
+                else raw = localStorage.getItem(key);
+                if (raw === null || raw === undefined || raw === '') return fallback;
+                if (typeof raw === 'string') {
+                    try { raw = JSON.parse(raw); } catch (e) { return fallback; }
+                }
+                return this.normalizePos(raw) || fallback;
+            } catch (e) {
+                return fallback;
+            }
+        },
+
+        /**
+         * Сохранить позицию. null/битые координаты удаляют запись.
+         * @param {string} key
+         * @param {{left: number|string, top: number|string}|null} pos
+         * @param {{set?: Function, remove?: Function}|null} storage GM-адаптер
+         */
+        savePos(key, pos, storage = null) {
+            try {
+                const norm = this.normalizePos(pos);
+                if (!norm) {
+                    if (storage && typeof storage.remove === 'function') storage.remove(key);
+                    else localStorage.removeItem(key);
+                    return false;
+                }
+                if (storage && typeof storage.set === 'function') storage.set(key, norm);
+                else localStorage.setItem(key, JSON.stringify(norm));
+                return true;
+            } catch (e) {
+                return false;
+            }
+        },
+
+        /**
+         * Удержать позицию в видимой области окна.
+         * @param {HTMLElement|null} el элемент (для реальных размеров)
+         * @param {{left: number|string, top: number|string}} pos
+         * @param {{width?: number, height?: number, margin?: number}} options
+         * @returns {{left: number, top: number}|null}
+         */
+        clampPosition(el, pos, options = {}) {
+            const norm = this.normalizePos(pos);
+            if (!norm) return null;
+
+            let width = Number(options.width);
+            let height = Number(options.height);
+            if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
+                try {
+                    const r = el && typeof el.getBoundingClientRect === 'function'
+                        ? el.getBoundingClientRect()
+                        : null;
+                    if (r) {
+                        if (!Number.isFinite(width) || width <= 0) width = r.width;
+                        if (!Number.isFinite(height) || height <= 0) height = r.height;
+                    }
+                } catch (e) {}
+            }
+            width = (Number.isFinite(width) && width > 0) ? width : 0;
+            height = (Number.isFinite(height) && height > 0) ? height : 0;
+
+            const margin = Number.isFinite(+options.margin) ? Math.max(0, +options.margin) : 0;
+            const vw = (typeof window !== 'undefined' && window.innerWidth) || 1000;
+            const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+            const maxLeft = Math.max(margin, vw - width - margin);
+            const maxTop = Math.max(margin, vh - height - margin);
+
+            return {
+                left: Math.min(Math.max(norm.left, margin), maxLeft),
+                top: Math.min(Math.max(norm.top, margin), maxTop)
+            };
         }
     };
     Object.assign(Utils, UtilsCommon);

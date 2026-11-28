@@ -45,6 +45,9 @@ const CORE_ORDER = [
     'core/utils.js',
     'core/styles.js',
     'core/hooks.js',
+    // v11.7.2.1: единый идемпотентный мост к LGLiveLink (событие `me`).
+    // Идёт перед ui.js: UI и Пати подписываются через LiveLinkBridge.
+    'core/live-link.js',
     // HTML-шаблоны (FAB-меню, модалки, HUD) вынесены из ui.js и main.js.
     // Идут строго перед ui.js: методы UI зовут UITemplates.
     'core/ui-templates.js',

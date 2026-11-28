@@ -127,8 +127,8 @@
                         <div class="lg-settings-group-title">🖥️ Интерфейс и быстрый доступ</div>
                         <!-- ПАТЧ 11.6.5h: куда девать вход в меню — в нативный бар
                              города или оставить плавающую FAB. Состояние ставит
-                             и сохраняет UI.openSettings() (localStorage
-                             'LEGION_NATIVE_FAB'), читает UI.syncNavButton(). -->
+                             и сохраняет UI.openSettings() (Settings.nativeFab,
+                             ключ LEGION_NATIVE_FAB), читает UI.syncNavButton(). -->
                         <div class="lg-setting-card">
                             <label class="lg-setting-row" style="cursor:pointer;">
                                 <span>📌 Кнопка аддона в нижнем меню игры</span>
@@ -177,7 +177,7 @@
                         <div class="lg-settings-group-title">⚔️ Бой и уведомления</div>
                         <!-- 11.6.2b: боевой ассистент в походах (подсказки по механикам
                              боссов). Состояние ставит и сохраняет UI.openSettings()
-                             (localStorage 'LEGION_COMBAT_ASSIST'), читает каждую секунду
+                             (Settings.combatAssist), читает каждую секунду
                              modules/combat-assistant.js. -->
                         <div class="lg-setting-card">
                             <label class="lg-setting-row" style="cursor:pointer;">
@@ -228,8 +228,8 @@
                             </label>
                         </div>
                         <!-- v11.6.1g: тумблер уведомлений о новых версиях.
-                             Состояние ставит и сохраняет UI.openSettings() (localStorage
-                             'LEGION_UPDATE_NOTIFY'); проверка версии при выключенном
+                             Состояние ставит и сохраняет UI.openSettings()
+                             (Settings.updateNotify); проверка версии при выключенном
                              тумблере работает молча. -->
                         <div class="lg-setting-card">
                             <label class="lg-setting-row" style="cursor:pointer;">

@@ -278,7 +278,7 @@ const Players = {
                     from: msg.from,
                     to: msg.to,
                     text: msg.text,
-                    time: msg.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    time: msg.time || Utils.formatClock(),
                     ts: msg.ts || Date.now()
                 });
                 const trimmed = history.slice(-50);
@@ -359,7 +359,7 @@ const Players = {
 
                 // Сохраняем историю и обновляем UI
                 const myNick = this.getMyNick() || 'Я';
-                const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const timeStr = Utils.formatClock();
                 this.saveDMMessage(nick, { from: myNick, to: nick, text: cleanText, time: timeStr, ts: Date.now() });
 
                 if (this.currentDMPeer && this.currentDMPeer.toLowerCase() === nick.toLowerCase()) {

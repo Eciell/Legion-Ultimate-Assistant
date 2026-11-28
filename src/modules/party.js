@@ -116,12 +116,10 @@
         _lastHpTick: 0,      // Date.now() прошлого тика — троттлинг HP_TICK_MIN_MS
         _perfObserver: null, // PerformanceObserver: resource-записи /api/me, /api/qact
         // v11.6.6: живой канал игры (LGLiveLink) — штатный источник HP.
-        _liveLinkHooked: false,  // обёртка LGLiveLink.open установлена
-        _liveLinkSeen: false,    // пришло хотя бы одно событие `me`
-        _liveLinkDead: false,    // инстанс выключен (destroy) — события игнорируем
-        _liveLinkOrigOpen: null, // оригинальный LGLiveLink.open (для снятия хука)
-        _liveLinkWrapper: null,  // наша обёртка (identity-проверка при unhook)
-        _liveLinkInstance: null, // последний открытый инстанс канала
+        _liveLinkHooked: false,       // подписка через LiveLinkBridge стоит
+        _liveLinkSeen: false,         // пришло хотя бы одно событие `me`
+        _liveLinkDead: false,         // инстанс выключен (destroy) — события игнорируем
+        _liveLinkUnsubscribe: null,   // функция отписки LiveLinkBridge.subscribe
         _lastStates: null,       // последний GET /party/:id/state (кэш панели)
         _lastSelfHp: null,       // {hp, maxHp} последней отрисовки — фильтр повторов
         _cachedLogin: '',    // последний ник из /api/me — для синхронного рендера
@@ -204,6 +202,15 @@
                 dbg('[PARTY] GM_setValue недоступен:', e);
             }
             try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+        },
+
+        /** Адаптер GM-хранилища для общих Utils.loadSavedPos/savePos. */
+        _posStore() {
+            return {
+                get: (key) => this._gmGet(key, null),
+                set: (key, value) => this._gmSet(key, value),
+                remove: (key) => this._gmSet(key, null)
+            };
         },
 
         /** Сохранённое состояние пати либо null, если его нет/оно битое. */
@@ -420,66 +427,36 @@
             const auth = options.auth !== false;
             const url = this.getBaseUrl() + path;
 
-            return new Promise((resolve, reject) => {
-                if (typeof GM_xmlhttpRequest !== 'function') {
-                    reject(new Error('GM_xmlhttpRequest недоступен: проверьте @grant в шапке'));
-                    return;
+            const headers = { 'Content-Type': 'application/json' };
+            // v11.6.0g-6: без этого заголовка сервер отвечает 401 — ключ
+            // проверяется до роутинга, включая POST /party и /party/join.
+            headers['X-Legion-Key'] = this.API_KEY;
+            const state = this._readState();
+            if (auth && state?.sessionId) {
+                headers.Authorization = 'Bearer ' + state.sessionId;
+            }
+
+            return Utils.gmJson(method, url, {
+                body: options.body,
+                headers,
+                timeout: this.REQUEST_TIMEOUT
+            }).catch((err) => {
+                // 401, 403, 404 на bearer-эндпоинте = сессия мертва или группа
+                // не существует (кик, выход владельца, удалённая пати).
+                // POST /party и POST /party/join идут с auth:false.
+                if ((err.status === 401 || err.status === 403 || err.status === 404) && auth) {
+                    this._resetLocalState();
+                    if (state && !path.endsWith('/leave')) {
+                        UI.showToast('Вы вышли из пати или группа распущена', true);
+                    }
                 }
 
-                const headers = { 'Content-Type': 'application/json' };
-                // v11.6.0g-6: без этого заголовка сервер отвечает 401 — ключ
-                // проверяется до роутинга, включая POST /party и /party/join.
-                headers['X-Legion-Key'] = this.API_KEY;
-                const state = this._readState();
-                if (auth && state?.sessionId) {
-                    headers.Authorization = 'Bearer ' + state.sessionId;
+                if (err.status) {
+                    err.message = this._errorText(err.status, err.body, `HTTP ${err.status}`);
+                    err.code = err.code || err.body?.error || null;
+                    err.sessionExpired = err.body?.code === 'session_expired';
                 }
-
-                const data = options.body === undefined || options.body === null
-                    ? null
-                    : JSON.stringify(options.body);
-
-                GM_xmlhttpRequest({
-                    method,
-                    url,
-                    headers,
-                    data: data === null ? undefined : data,
-                    timeout: this.REQUEST_TIMEOUT,
-                    onload: (res) => {
-                        let payload = null;
-                        try {
-                            payload = res.responseText ? JSON.parse(res.responseText) : null;
-                        } catch (e) {
-                            payload = null;
-                        }
-
-                        if (res.status >= 200 && res.status < 300) {
-                            resolve(payload);
-                            return;
-                        }
-
-                        // 401, 403, 404 на bearer-эндпоинте = сессия мертва или группа не существует
-                        // (кик, выход владельца, удалённая пати). POST /party и
-                        // POST /party/join идут с auth:false и сюда не попадают.
-                        // Локальное состояние чистим сразу, иначе клиент
-                        // застрянет в «пати», которой уже нет.
-                        if ((res.status === 401 || res.status === 403 || res.status === 404) && auth) {
-                            this._resetLocalState();
-                            if (state && !path.endsWith('/leave')) {
-                                UI.showToast('Вы вышли из пати или группа распущена', true);
-                            }
-                        }
-
-                        const err = new Error(this._errorText(res.status, payload, `HTTP ${res.status}`));
-                        err.status = res.status;
-                        err.code = payload?.error || null;
-                        err.sessionExpired = payload?.code === 'session_expired';
-                        reject(err);
-                    },
-                    onerror: () => reject(new Error(`Сервер пати недоступен: ${url}`)),
-                    ontimeout: () => reject(new Error(`Сервер пати не ответил за ${this.REQUEST_TIMEOUT / 1000} с: ${url}`)),
-                    onabort: () => reject(new Error('Запрос к серверу пати отменён'))
-                });
+                throw err;
             });
         },
 
@@ -691,10 +668,8 @@
             // событиям игры и иначе дёргал бы панель из-под курсора.
             if (el.classList.contains('party-dragging')) return;
 
-            const pos = this._gmGet(this.DRAG_KEY, null);
-            const left = Number(pos?.left);
-            const top = Number(pos?.top);
-            if (!Number.isFinite(left) || !Number.isFinite(top)) {
+            const pos = Utils.loadSavedPos(this.DRAG_KEY, null, this._posStore());
+            if (!pos) {
                 el.style.left = '';
                 el.style.top = '';
                 el.style.right = '20px';
@@ -702,8 +677,8 @@
                 return;
             }
 
-            el.style.left = `${Math.round(left)}px`;
-            el.style.top = `${Math.round(top)}px`;
+            el.style.left = `${Math.round(pos.left)}px`;
+            el.style.top = `${Math.round(pos.top)}px`;
             el.style.right = 'auto';
             el.style.bottom = 'auto';
             this._clampHud(el);
@@ -726,10 +701,14 @@
             const rect = el.getBoundingClientRect();
             if (!rect.width && !rect.height) return; // оба блока скрыты
 
-            const maxLeft = Math.max(0, (window.innerWidth || 0) - rect.width);
-            const maxTop = Math.max(0, (window.innerHeight || 0) - rect.height);
-            el.style.left = `${Math.round(Math.min(Math.max(0, left), maxLeft))}px`;
-            el.style.top = `${Math.round(Math.min(Math.max(0, top), maxTop))}px`;
+            const pos = Utils.clampPosition(
+                el,
+                { left, top },
+                { width: rect.width, height: rect.height }
+            );
+            if (!pos) return;
+            el.style.left = `${Math.round(pos.left)}px`;
+            el.style.top = `${Math.round(pos.top)}px`;
             el.style.right = 'auto';
             el.style.bottom = 'auto';
         },
@@ -751,13 +730,13 @@
                 if (!drag) return;
                 const hud = document.getElementById(this.HUD_ID);
                 if (!hud) return;
-                const rect = hud.getBoundingClientRect();
-                const maxLeft = Math.max(0, (window.innerWidth || 0) - rect.width);
-                const maxTop = Math.max(0, (window.innerHeight || 0) - rect.height);
-                const left = Math.min(Math.max(0, drag.left + (e.clientX - drag.startX)), maxLeft);
-                const top = Math.min(Math.max(0, drag.top + (e.clientY - drag.startY)), maxTop);
-                hud.style.left = `${Math.round(left)}px`;
-                hud.style.top = `${Math.round(top)}px`;
+                const pos = Utils.clampPosition(hud, {
+                    left: drag.left + (e.clientX - drag.startX),
+                    top: drag.top + (e.clientY - drag.startY)
+                });
+                if (!pos) return;
+                hud.style.left = `${Math.round(pos.left)}px`;
+                hud.style.top = `${Math.round(pos.top)}px`;
                 hud.style.right = 'auto';
                 hud.style.bottom = 'auto';
                 if (e.cancelable) e.preventDefault();
@@ -777,7 +756,11 @@
                 const left = parseFloat(hud.style.left);
                 const top = parseFloat(hud.style.top);
                 if (Number.isFinite(left) && Number.isFinite(top)) {
-                    this._gmSet(this.DRAG_KEY, { left: Math.round(left), top: Math.round(top) });
+                    Utils.savePos(
+                        this.DRAG_KEY,
+                        { left: Math.round(left), top: Math.round(top) },
+                        this._posStore()
+                    );
                 }
             };
 
@@ -1166,16 +1149,8 @@
             row.className = 'party-log-row';
             const color = this.LOG_COLORS[ev?.type] || this.LOG_DEFAULT_COLOR;
             row.style.cssText = `font-size:11px; line-height:1.45; word-break:break-word; color:${color};`;
-            row.textContent = `[${this._formatLogTime(ev?.createdAt)}] ${ev?.login || '?'}: ${ev?.text || ''}`;
+            row.textContent = `[${Utils.formatClock(ev?.createdAt)}] ${ev?.login || '?'}: ${ev?.text || ''}`;
             return row;
-        },
-
-        /** createdAt (ms) -> HH:MM в локальной зоне браузера. */
-        _formatLogTime(ts) {
-            const value = Number(ts);
-            const d = new Date(Number.isFinite(value) ? value : Date.now());
-            if (Number.isNaN(d.getTime())) return '--:--';
-            return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
         },
 
         /* ---------------------------------------------------------- */
@@ -1465,10 +1440,7 @@
 
             body.innerHTML = this._chatMessages.map((m) => {
                 const isSelf = String(m.login || '').toLowerCase() === selfLogin;
-                const d = new Date(m.at || Date.now());
-                const hh = String(d.getHours()).padStart(2, '0');
-                const mm = String(d.getMinutes()).padStart(2, '0');
-                const timeStr = `${hh}:${mm}`;
+                const timeStr = Utils.formatClock(m.at || Date.now());
                 const loginCls = isSelf ? 'party-chat-nick party-chat-self' : 'party-chat-nick';
                 return `
                     <div class="party-chat-msg ${isSelf ? 'is-self' : ''}">
@@ -1694,65 +1666,29 @@
          * @returns {boolean} хук стоит (или уже стоял) и события доступны
          */
         _hookLiveLink() {
-            const link = G.LGLiveLink;
-            if (!link || typeof link.open !== 'function') return false;
-            if (this._liveLinkWrapper && link.open === this._liveLinkWrapper) {
+            if (this._liveLinkUnsubscribe) {
                 this._liveLinkHooked = true;
                 this._liveLinkDead = false;
                 return true;
             }
 
-            const self = this;
-            const origOpen = link.open;
-
-            // Обёртка обязана быть обычной function: игру интересует только
-            // возвращённый инстанс, но apply(this) сохраняет поведение, если
-            // LGLiveLink позовут как метод.
-            const wrapper = function (opts) {
-                const instance = origOpen.apply(this, arguments);
-                try {
-                    if (instance && typeof instance.addEventListener === 'function') {
-                        self._liveLinkInstance = instance;
-                        instance.addEventListener('me', (e) => {
-                            try {
-                                const data = JSON.parse(e.data);
-                                if (data && data.hero) self._onHeroUpdate(data.hero);
-                            } catch (err) {
-                                // Битую строку канала игнорируем: игра делает то же.
-                            }
-                        });
-                    }
-                } catch (err) {
-                    console.warn('[PARTY] LGLiveLink: подписка на `me` не удалась:', err);
-                }
-                return instance;
-            };
-
-            this._liveLinkOrigOpen = origOpen;
-            this._liveLinkWrapper = wrapper;
+            // v11.7.2.1: единственный хук LGLiveLink.open живёт в
+            // core/live-link.js. Здесь только подписка на событие `me`.
             this._liveLinkDead = false;
+            this._liveLinkUnsubscribe = LiveLinkBridge.subscribe((hero) => {
+                this._onHeroUpdate(hero);
+            });
             this._liveLinkHooked = true;
-            link.open = wrapper;
-            dbg('[PARTY] HP: подписались на LGLiveLink `me`');
+            dbg('[PARTY] HP: подписались на LGLiveLink `me` через LiveLinkBridge');
             return true;
         },
 
-        /**
-         * v11.6.6: снять обёртку (destroy при перезапуске скрипта).
-         *
-         * Проверяем, что в link.open всё ещё наша обёртка: если поверх уже
-         * навернулся новый инстанс скрипта, чужой хук не трогаем — иначе
-         * сломали бы ему поток. Свой инстанс при этом помечен мёртвым и
-         * событий не обрабатывает.
-         */
+        /** Снять подписку (destroy при перезапуске скрипта). */
         _unhookLiveLink() {
-            const link = G.LGLiveLink;
-            if (link && this._liveLinkWrapper && link.open === this._liveLinkWrapper) {
-                link.open = this._liveLinkOrigOpen;
+            if (this._liveLinkUnsubscribe) {
+                try { this._liveLinkUnsubscribe(); } catch (e) {}
+                this._liveLinkUnsubscribe = null;
             }
-            this._liveLinkWrapper = null;
-            this._liveLinkOrigOpen = null;
-            this._liveLinkInstance = null;
             this._liveLinkHooked = false;
         },
 
@@ -2169,50 +2105,6 @@
             if (this._readState()) this.startHpSync();
         },
 
-        /**
-         * Копирование кода приглашения. navigator.clipboard требует secure
-         * context и разрешения — при отказе выделяем текст в поле, чтобы
-         * пользователь скопировал его вручную (Ctrl+C).
-         */
-        async _copy(text, fallbackEl = null) {
-            const value = String(text ?? '');
-            try {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    await navigator.clipboard.writeText(value);
-                    return true;
-                }
-            } catch (e) {
-                dbg('[PARTY] clipboard.writeText недоступен:', e);
-            }
-
-            if (fallbackEl) {
-                try {
-                    fallbackEl.focus();
-                    fallbackEl.select();
-                    if (typeof fallbackEl.setSelectionRange === 'function') {
-                        fallbackEl.setSelectionRange(0, value.length);
-                    }
-                } catch (e) {
-                    dbg('[PARTY] выделить текст не удалось:', e);
-                }
-                return false;
-            }
-
-            // Совсем старый браузер без Clipboard API: execCommand-фолбэк.
-            try {
-                const ta = document.createElement('textarea');
-                ta.value = value;
-                ta.style.cssText = 'position:fixed; top:-1000px; left:-1000px; opacity:0;';
-                document.body.appendChild(ta);
-                ta.select();
-                const ok = document.execCommand('copy');
-                ta.remove();
-                return ok;
-            } catch (e) {
-                return false;
-            }
-        },
-
         async open() {
             const state = this.partyState();
 
@@ -2479,7 +2371,23 @@
 
             modal.querySelector('#party-copy-token')?.addEventListener('click', async () => {
                 const input = modal.querySelector('#party-token-input');
-                const ok = await this._copy(party.inviteToken || '', input);
+                const value = String(party.inviteToken || '');
+                let ok = false;
+                try { ok = await Utils.copyText(value); } catch (e) { ok = false; }
+
+                // Буфер недоступен — выделяем токен в поле для ручного Ctrl+C.
+                if (!ok && input) {
+                    try {
+                        input.focus();
+                        input.select();
+                        if (typeof input.setSelectionRange === 'function') {
+                            input.setSelectionRange(0, value.length);
+                        }
+                    } catch (e) {
+                        dbg('[PARTY] выделить текст не удалось:', e);
+                    }
+                }
+
                 UI.showToast(
                     ok ? 'Код приглашения скопирован' : 'Скопируйте код вручную (Ctrl+C)',
                     !ok
