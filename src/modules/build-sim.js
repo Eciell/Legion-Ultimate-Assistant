@@ -173,7 +173,6 @@
             if (node.icon && this.SKILL_ICONS[node.icon]) return node.icon;
             return 'diam';
         },
-        getNodeSvg(node, branch) { return this._svg(this.iconKeyOf(node, branch)); },
         getClassSvg(clsId) { return this._svg(this.CLASS_ICONS[clsId] || 'diam'); },
 
         isSkipFx(key) { return SKIP_FX_PREFIXES.some(p => key.indexOf(p) === 0); },
@@ -380,13 +379,6 @@
         mapE() {
             const C = this.clsData();
             return (C && C.map && Array.isArray(C.map.E)) ? C.map.E : [];
-        },
-
-        /** Координаты узла: 'hub' — всегда центр (0,0). */
-        pointOf(id) {
-            if (id === 'hub') return { x: 0, y: 0 };
-            const p = this.mapP()[id];
-            return (p && isFinite(+p.x) && isFinite(+p.y)) ? { x: +p.x, y: +p.y } : null;
         },
 
         branchOf(id, cls) {

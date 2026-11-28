@@ -34,8 +34,6 @@
         fabMenu: `${RAND_ID}-fab-menu`,
         fabBtn: `${RAND_ID}-fab-btn`,
         fabIcon: `${RAND_ID}-fab-icon`,
-        btnAutoMine: `${RAND_ID}-btn-auto-mine`,
-        hudDragHandle: `${RAND_ID}-hud-drag-handle`,
         btnBuildSim: `${RAND_ID}-btn-build-sim`,
         btnAuctionScan: `${RAND_ID}-btn-auction-scan`,
         btnPlayers: `${RAND_ID}-btn-players`,
@@ -213,23 +211,6 @@
         return combo !== '' && combo === stored;
     };
 
-    /*
-     * v11.6.1: сетка дерева навыков сжата под 1920x1080 без скролла.
-     * Нативные пропорции (reference/LegionFrontSRC/site/skills.js):
-     * TH 140 / TOP 40 / BOT 80 -> BH 680.
-     * v11.6.2a.1: шаг яруса увеличен 95 -> 120 (узлы выросли до 48px, а между
-     * подписью верхнего узла и кружком нижнего должно остаться место под
-     * замочек яруса), TOP 40 / BOT 50 -> BH = 40 + 4*120 + 50 = 570.
-     * v11.6.2a.5: шаг яруса 120 -> 135 (подписи стали шире и могут занимать
-     * больше строк, между ярусами ~91px свободного места под замок),
-     * TOP 40 / BOT 50 -> BH = 40 + 4*135 + 50 = 630.
-     */
-    const TH = 135;
-    const TOP = 40;
-    const BOT = 50;
-    const BH = TOP + 4 * TH + BOT; // 630
-    // Y-координаты ярусов req=30..0 (верх -> низ): BH - BOT - индекс_яруса * TH.
-    const Y_MAP = { 30: TOP, 20: BH - BOT - 3 * TH, 10: BH - BOT - 2 * TH, 5: BH - BOT - TH, 0: BH - BOT };
     const SKIP_FX_PREFIXES = ['ctl_', 'act_', 'cd_'];
 
     /*
@@ -405,39 +386,26 @@
     /*
      * v11.6.3 (актуализировано в v11.7): вторая рука из lib/game-data.js.
      *
-     * Слот 'shield' в игре — это «вторая рука» и три разных типа предметов:
+     * Слот 'shield' в игре — это «вторая рука» двух типов предметов:
      *   isFocusItem   — магический фокус (gear === 'cloth'): маг/жрец/некромант
      *                   носит вместо щита, штрафа за «чужой» слот нет;
      *   isOffhandItem — оффхенд-оружие (есть role и gear !== 'cloth'):
-     *                   разрешено только классу из it.role;
-     *   isShieldItem  — защитный щит: разрешён лишь классам с shieldOk()
-     *                   (legionary, paladin).
-     * holdsShield(items) — есть ли в наборе надетый защитный щит; фокусы и
-     * оффхенд-оружие щитом не считаются.
+     *                   разрешено только классу из it.role.
      */
     const isFocusItem = (it) => !!(it && it.slot === 'shield' && it.gear === 'cloth');
     const isOffhandItem = (it) => !!(it && it.slot === 'shield' && it.role && it.gear !== 'cloth');
-    const isShieldItem = (it) => !!(it && it.slot === 'shield' && !isFocusItem(it) && !isOffhandItem(it));
-    // on !== false: в ответах /api/guilds/hero и /api/arena/hero список items[]
-    // уже содержит только надетые вещи, поля on там может не быть.
-    const holdsShield = (items) => (Array.isArray(items) ? items : [])
-        .some((x) => x && x.on !== false && isShieldItem(x));
 
     // Единый объект утилит: наполняется модулями utils-* сразу после
     // объявления, поэтому к вызову кода из main.js он содержит всё нужное.
     const Utils = {};
 
-    // --- Базовые утилиты (строки, промисы, задержки) ---
+    // --- Базовые утилиты (безопасный HTML и URL) ---
     const UtilsBase = {
-        sleep: (ms) => new Promise(r => setTimeout(r, ms)),
         escapeHtml(s) {
             return String(s || '')
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
-        },
-        escapeRegex(s) {
-            return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         },
         safeUrl(s) {
             if (!s) return '';
@@ -445,10 +413,5 @@
                 return encodeURI(String(s)).replace(/"/g, '%22').replace(/'/g, '%27');
             } catch { return ''; }
         },
-        randomDelay(min, max) {
-            return Math.floor(Math.random() * (max - min + 1)) + min;
-        },
     };
     Object.assign(Utils, UtilsBase);
-
-    const randomDelay = (min, max) => Utils.randomDelay(min, max);

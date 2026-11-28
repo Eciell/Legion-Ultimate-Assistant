@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legion: Ultimate Assistant (Auction, Pocket City, Party)
 // @namespace    http://tampermonkey.net/
-// @version      11.7.2
+// @version      11.7.2.1
 // @description  QoL-аддон для Легиона: Сканер аукциона, Разведка, Планировщик, Карманный город, Пати, Поход.
 // @connect      localhost
 // @connect      127.0.0.1
@@ -61,8 +61,6 @@
         fabMenu: `${RAND_ID}-fab-menu`,
         fabBtn: `${RAND_ID}-fab-btn`,
         fabIcon: `${RAND_ID}-fab-icon`,
-        btnAutoMine: `${RAND_ID}-btn-auto-mine`,
-        hudDragHandle: `${RAND_ID}-hud-drag-handle`,
         btnBuildSim: `${RAND_ID}-btn-build-sim`,
         btnAuctionScan: `${RAND_ID}-btn-auction-scan`,
         btnPlayers: `${RAND_ID}-btn-players`,
@@ -240,23 +238,6 @@
         return combo !== '' && combo === stored;
     };
 
-    /*
-     * v11.6.1: сетка дерева навыков сжата под 1920x1080 без скролла.
-     * Нативные пропорции (reference/LegionFrontSRC/site/skills.js):
-     * TH 140 / TOP 40 / BOT 80 -> BH 680.
-     * v11.6.2a.1: шаг яруса увеличен 95 -> 120 (узлы выросли до 48px, а между
-     * подписью верхнего узла и кружком нижнего должно остаться место под
-     * замочек яруса), TOP 40 / BOT 50 -> BH = 40 + 4*120 + 50 = 570.
-     * v11.6.2a.5: шаг яруса 120 -> 135 (подписи стали шире и могут занимать
-     * больше строк, между ярусами ~91px свободного места под замок),
-     * TOP 40 / BOT 50 -> BH = 40 + 4*135 + 50 = 630.
-     */
-    const TH = 135;
-    const TOP = 40;
-    const BOT = 50;
-    const BH = TOP + 4 * TH + BOT; // 630
-    // Y-координаты ярусов req=30..0 (верх -> низ): BH - BOT - индекс_яруса * TH.
-    const Y_MAP = { 30: TOP, 20: BH - BOT - 3 * TH, 10: BH - BOT - 2 * TH, 5: BH - BOT - TH, 0: BH - BOT };
     const SKIP_FX_PREFIXES = ['ctl_', 'act_', 'cd_'];
 
     /*
@@ -432,39 +413,26 @@
     /*
      * v11.6.3 (актуализировано в v11.7): вторая рука из lib/game-data.js.
      *
-     * Слот 'shield' в игре — это «вторая рука» и три разных типа предметов:
+     * Слот 'shield' в игре — это «вторая рука» двух типов предметов:
      *   isFocusItem   — магический фокус (gear === 'cloth'): маг/жрец/некромант
      *                   носит вместо щита, штрафа за «чужой» слот нет;
      *   isOffhandItem — оффхенд-оружие (есть role и gear !== 'cloth'):
-     *                   разрешено только классу из it.role;
-     *   isShieldItem  — защитный щит: разрешён лишь классам с shieldOk()
-     *                   (legionary, paladin).
-     * holdsShield(items) — есть ли в наборе надетый защитный щит; фокусы и
-     * оффхенд-оружие щитом не считаются.
+     *                   разрешено только классу из it.role.
      */
     const isFocusItem = (it) => !!(it && it.slot === 'shield' && it.gear === 'cloth');
     const isOffhandItem = (it) => !!(it && it.slot === 'shield' && it.role && it.gear !== 'cloth');
-    const isShieldItem = (it) => !!(it && it.slot === 'shield' && !isFocusItem(it) && !isOffhandItem(it));
-    // on !== false: в ответах /api/guilds/hero и /api/arena/hero список items[]
-    // уже содержит только надетые вещи, поля on там может не быть.
-    const holdsShield = (items) => (Array.isArray(items) ? items : [])
-        .some((x) => x && x.on !== false && isShieldItem(x));
 
     // Единый объект утилит: наполняется модулями utils-* сразу после
     // объявления, поэтому к вызову кода из main.js он содержит всё нужное.
     const Utils = {};
 
-    // --- Базовые утилиты (строки, промисы, задержки) ---
+    // --- Базовые утилиты (безопасный HTML и URL) ---
     const UtilsBase = {
-        sleep: (ms) => new Promise(r => setTimeout(r, ms)),
         escapeHtml(s) {
             return String(s || '')
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
-        },
-        escapeRegex(s) {
-            return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         },
         safeUrl(s) {
             if (!s) return '';
@@ -472,13 +440,8 @@
                 return encodeURI(String(s)).replace(/"/g, '%22').replace(/'/g, '%27');
             } catch { return ''; }
         },
-        randomDelay(min, max) {
-            return Math.floor(Math.random() * (max - min + 1)) + min;
-        },
     };
     Object.assign(Utils, UtilsBase);
-
-    const randomDelay = (min, max) => Utils.randomDelay(min, max);
 
     // ===== src/core/utils-format.js =====
     // ============================================================
@@ -2460,8 +2423,6 @@ Object.assign(Utils, UtilsApi);
             border-radius: 8px; display: flex; gap: 12px; align-items: center; pointer-events: auto; font: bold 14px Arial;
             box-shadow: 0 4px 12px rgba(0,0,0,0.5);
         }
-        .lg-combat-btn { background: #ffcf6a; color: #000; border: none; padding: 6px 12px; border-radius: 6px; font-weight: bold; cursor: pointer; transition: transform 0.1s; }
-        .lg-combat-btn:active { transform: scale(0.95); }
         /* v11.6.3: заметка о дебаффе отряда (v.wk) — не блокирует ввод. */
         .lg-combat-note {
             background: rgba(60, 48, 18, 0.95); border: 2px solid #ffcf6a; color: #ffe6a8;
@@ -2592,26 +2553,13 @@ Object.assign(Utils, UtilsApi);
             overflow-y: auto !important;
             overflow-x: hidden !important;
         }
-        .hp-arena-wrap { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
-        .hp-arena-loading,
-        .hp-arena-empty {
-            display: flex; align-items: center; gap: 12px; justify-content: center;
-            padding: 18px; color: #9c8fa8; font-size: 13px;
-        }
-        .hp-arena-empty { color: #ffb3a0; }
         /* ── Шапка: баланс жетонов + недельный прогресс ── */
-        .hp-arena-header {
-            display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-            background: #1e1724; border: 1px solid #3d2f44; border-radius: 8px; padding: 10px 14px;
-        }
         .hp-token-badge {
             display: inline-flex; align-items: center; gap: 8px;
             background: rgba(202, 165, 92, 0.12); border: 1px solid rgba(202, 165, 92, 0.45);
             border-radius: 999px; padding: 4px 14px; color: #d8c9a8; font-size: 12px; white-space: nowrap;
         }
         .hp-token-badge b { color: #ffcf6a; font-size: 18px; font-variant-numeric: tabular-nums; }
-        .hp-arena-week { display: flex; flex-direction: column; gap: 4px; flex: 1 1 180px; min-width: 160px; }
-        .hp-arena-week small { font-size: 11px; color: #9c8fa8; }
         .hp-week-bar {
             display: block; height: 8px; border-radius: 999px; overflow: hidden;
             background: #2a2030; border: 1px solid #44374a;
@@ -2621,8 +2569,6 @@ Object.assign(Utils, UtilsApi);
             background: linear-gradient(90deg, #caa55c, #ffcf4a);
             box-shadow: 0 0 8px rgba(255, 207, 74, 0.45);
         }
-        .hp-arena-spent { font-size: 12px; color: #9c8fa8; white-space: nowrap; }
-        .hp-arena-spent b { color: #ffcf6a; }
         /* 11.6.5c.7: селектор класса на вкладке «Арена». */
         .arena-class-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
         .arena-class-btn {
@@ -2638,19 +2584,6 @@ Object.assign(Utils, UtilsApi);
         }
         .arena-class-btn:disabled { opacity: 0.45; cursor: not-allowed; }
         /* ── Ветки класса ── */
-        .hp-arena-branches { display: flex; gap: 10px; flex-wrap: wrap; }
-        .hp-arena-branch-card {
-            display: flex; align-items: center; gap: 10px; flex: 1 1 240px; min-width: 220px;
-            background: #1e1724; border: 1px solid #3d2f44; border-radius: 8px; padding: 8px 12px;
-            color: #e8dfd0; font: inherit; text-align: left; cursor: pointer;
-            transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
-        }
-        .hp-arena-branch-card:hover:not(:disabled) { border-color: #caa55c; background: #251d2d; }
-        .hp-arena-branch-card.active {
-            border-color: #caa55c; background: rgba(202, 165, 92, 0.12);
-            box-shadow: 0 0 10px rgba(202, 165, 92, 0.25);
-        }
-        .hp-arena-branch-card:disabled { opacity: 0.55; cursor: default; }
         .hp-branch-ic { flex: none; font-size: 22px; line-height: 1; }
         .hp-branch-lines { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
         .hp-branch-line {
@@ -2668,19 +2601,6 @@ Object.assign(Utils, UtilsApi);
         /* ── Два слота: способность (ab) и ульта (ult) ── */
         /* stretch + height:100% + flex:1 у строк выравнивают карточки по
            высоте: подвал «Вложено X из Y» прижимается к низу обеих. */
-        .hp-arena-slots { display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch; }
-        .hp-arena-card {
-            display: flex; flex-direction: column; gap: 8px;
-            flex: 1 1 340px; min-width: 300px;
-            height: 100%;
-            background: #1e1724; border: 1px solid #3d2f44; border-radius: 8px; padding: 10px 12px;
-        }
-        .hp-arena-card.ult { border-color: rgba(176, 107, 255, 0.45); }
-        .hp-arena-card-head { display: flex; align-items: center; gap: 10px; }
-        .hp-arena-card-ic { flex: none; font-size: 20px; line-height: 1; }
-        .hp-arena-card-title { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-        .hp-arena-card-title b { color: #f7eadf; font-size: 14px; }
-        .hp-arena-card-title small { color: #9c8fa8; font-size: 11px; }
         .hp-slot-text { margin: 0; font-size: 11px; color: #9c8fa8; line-height: 1.45; }
         /* 11.6.5c.4: бонусы способности (s.lines из /api/abtokens) — чипы
            под описанием: «Урон: 140%», «Кровотечение: 25%» и т.п. */
@@ -2727,7 +2647,6 @@ Object.assign(Utils, UtilsApi);
         .hp-ab-btn.minus:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
         .hp-ab-desc { grid-column: 1 / -1; font-size: 10px; color: #7f7389; line-height: 1.4; }
         /* ── Панель действий ── */
-        .hp-arena-sim-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         /* 11.6.5c.2: сводка плана — кошелёк, стоимость плана, дефицит.
            Дефицит ничего не блокирует: это подсказка «сколько фармить». */
         .arena-plan-summary {
@@ -3143,47 +3062,6 @@ Object.assign(Utils, UtilsApi);
             display: flex; flex-wrap: wrap; gap: 4px 14px;
             margin-bottom: 3px; font-size: 11px; color: #ccc;
         }
-
-        /* 11.6.6c: палитра компактных бейджей участников (уровень, класс,
-           роль, онлайн). v11.7: игра нативно показывает уровни, классы, силу
-           и онлайн согильдейцев, поэтому окно гильдий аддон больше не
-           размечает — правила оставлены как общая палитра для бейджей. */
-        .lgu-guild-badges {
-            display: inline-flex; flex-wrap: wrap; align-items: center;
-            gap: 4px; margin-left: 6px; vertical-align: middle;
-            font-size: 11px; line-height: 1.2; font-weight: normal;
-        }
-        .lgu-gst {
-            display: inline-flex; align-items: center; gap: 3px;
-            padding: 1px 6px; border-radius: 9px; white-space: nowrap;
-            border: 1px solid #3d2f44; background: #201826; color: #cfc6d6;
-            cursor: help;
-        }
-        .lgu-gst.on { border-color: #3d7a4a; background: #17301f; color: #8ff2a0; }
-        .lgu-gst.on.mine { border-color: #4a6f8f; background: #16242e; color: #9fd6ff; }
-        .lgu-gst.time { border-color: #4a4437; background: #241f16; color: #ffcf6a; }
-        .lgu-gst.friend { border-color: #6b4a7a; background: #2a1f33; color: #e5b3ff; }
-        .lgu-gst.warn { border-color: #7a3d3d; background: #2e1717; color: #ffb3a0; }
-        .lgu-gst.off { border-color: #3d3d44; background: #1b1b20; color: #8a8a92; }
-
-        /* 11.6.6c.1: уровень и класс героя. Классы .lgu-cls-* повторяют
-           палитру игры (CLASS_META в reference/LegionFrontSRC/lib/game-data.js). */
-        .lgu-gbadge {
-            display: inline-flex; align-items: center; gap: 3px;
-            padding: 1px 6px; border-radius: 9px; white-space: nowrap;
-            border: 1px solid #3d2f44; background: #201826; color: #cfc6d6;
-            font-weight: bold; cursor: help;
-        }
-        .lgu-glvl { border-color: #5a5142; background: #241f18; color: #ffcf6a; }
-        .lgu-gcls { border-color: #4a5f7a; background: #17222e; color: #9fd6ff; }
-        .lgu-cls-legionary { border-color: #a3122a; background: #2a1216; color: #ff9aa2; }
-        .lgu-cls-archer { border-color: #2f7a3a; background: #142318; color: #9fe3a2; }
-        .lgu-cls-rogue { border-color: #4a4a6a; background: #1b1b24; color: #c9c9e0; }
-        .lgu-cls-mage { border-color: #5b3aa8; background: #1e1730; color: #c3a4ff; }
-        .lgu-cls-necromancer { border-color: #2f5a4a; background: #14231e; color: #8fe3c4; }
-        .lgu-cls-priest { border-color: #9a6a1a; background: #2a2212; color: #ffd88a; }
-        .lgu-cls-paladin { border-color: #8a7a2a; background: #262212; color: #ffe9a0; }
-        .lgu-cls-recruit { border-color: #3d3d44; background: #1b1b20; color: #b9b9c2; }
 
         /* «Арена» (modules/arena.js): бейдж шанса победы, плашка
            согильдейцев и подсветка слотов. Палитра — нативная светлая
@@ -4264,7 +4142,6 @@ Object.assign(Utils, UtilsApi);
                         <span class="fab-arrow" aria-hidden="true">▼</span>
                     </div>
                     <div class="fab-section-body">
-                        <button class="fab-menu-item" id="${d.btnAutoMine}">⛏️ Умная Шахта (Выкл)</button>
                         <button class="fab-menu-item" id="${d.btnBuildSim}">⚙️ Планировщик Героя</button>
                         <button class="fab-menu-item" id="${d.btnAuctionScan}">🔍 Сканер Аукциона</button>
                         <button class="fab-menu-item" id="${d.btnPocketCity}">🏰 Карманный Город</button>
@@ -6723,15 +6600,6 @@ Object.assign(Utils, UtilsApi);
         }
     };
 
-    // ===== src/modules/miner.js (заглушка) =====
-    const Miner = {
-        abortController: null,
-        init() {
-            document.getElementById(DOM_IDS.btnAutoMine)?.remove();
-        },
-        stopMining() {}
-    };
-
     // ===== src/modules/build-sim.js =====
     // ============================================================
     // 4. МОДУЛЬ: ПЛАНИРОВЩИК БИЛДОВ — РАДИАЛЬНОЕ СОЗВЕЗДИЕ
@@ -6908,7 +6776,6 @@ Object.assign(Utils, UtilsApi);
             if (node.icon && this.SKILL_ICONS[node.icon]) return node.icon;
             return 'diam';
         },
-        getNodeSvg(node, branch) { return this._svg(this.iconKeyOf(node, branch)); },
         getClassSvg(clsId) { return this._svg(this.CLASS_ICONS[clsId] || 'diam'); },
 
         isSkipFx(key) { return SKIP_FX_PREFIXES.some(p => key.indexOf(p) === 0); },
@@ -7115,13 +6982,6 @@ Object.assign(Utils, UtilsApi);
         mapE() {
             const C = this.clsData();
             return (C && C.map && Array.isArray(C.map.E)) ? C.map.E : [];
-        },
-
-        /** Координаты узла: 'hub' — всегда центр (0,0). */
-        pointOf(id) {
-            if (id === 'hub') return { x: 0, y: 0 };
-            const p = this.mapP()[id];
-            return (p && isFinite(+p.x) && isFinite(+p.y)) ? { x: +p.x, y: +p.y } : null;
         },
 
         branchOf(id, cls) {
@@ -9552,32 +9412,6 @@ Object.assign(Utils, UtilsApi);
             return this.calculateFittingStats(role, level, this.fittingEntries(pool), skills);
         },
 
-        /**
-         * 11.6.5f.1: компактный статус экипировки — одна иконка рядом с
-         * названием предмета вместо отдельной полосы над таблицей.
-         * Полный текст живёт в title (у штрафа — со списком предметов).
-         *
-         * v11.7.1: в шапке карточки заточки больше НЕ используется — там
-         * показывается статус ВЫБРАННОГО предмета (itemIconBadge по gp),
-         * иначе плашка по надетым вещам путала при выборе вещи из сумки.
-         * Метод оставлен как публичный helper сводки штрафа.
-         *
-         * @param {string} role класс героя
-         * @param {Array} items надетые предметы
-         * @returns {string} html
-         */
-        gearSummaryIcon(role, items) {
-            const eff = this.gearPenaltyTotal(role, items);
-            if (!eff.parts.length) {
-                return '<span class="hp-gear-pill ok" title="Экипировка подходит классу: штрафа нет">✓</span>';
-            }
-            const list = eff.parts
-                .map(p => `${p.item.name || p.item.slot} −${p.pct}%`)
-                .join(', ');
-            const tip = `Штраф к основному стату: −${eff.pct}% (${list})`;
-            return `<span class="hp-gear-pill bad" title="${Utils.escapeHtml(tip)}">⚠</span>`;
-        },
-
         /* ---------------------------------------------------------- */
         /* 11.6.2d: динамические цены ресурсов (медиана аукциона)      */
         /* ---------------------------------------------------------- */
@@ -10615,6 +10449,23 @@ Object.assign(Utils, UtilsApi);
         fullScanPending: false,
         _fullScanTimer: null,
 
+        // 11.7.2.1: хуки генераторов карточек предметов и их таймеры.
+        // Каждый хук живёт со своим флагом и ссылкой на нашу обёртку:
+        // destroy() снимает только то, что реально поставил этот инстанс
+        // (identity-check), и не затирает чужой/новый хук после перезапуска.
+        _cardHtmlHooked: false,
+        _itemBodyHooked: false,
+        _cardTipHooked: false,
+        _hookedCardHtml: null,
+        _hookedItemBody: null,
+        _hookedCardTip: null,
+        _origCardHtml: null,
+        _origItemBody: null,
+        _origCardTip: null,
+        _cardHtmlTimer: null,
+        _itemBodyTimer: null,
+        _tipObserver: null,
+
         // Базовая ценность (v) по редкости — фолбэк, если сервер не прислал
         // items[id].v (ивентовые и новые предметы). Значения из game-data.js
         // (RARITY_LIST) и применяются напрямую, без множителей по слоту.
@@ -11343,7 +11194,7 @@ Object.assign(Utils, UtilsApi);
             const self = this;
             // arguments пробрасываем как есть: в клиенте сигнатура
             // cardHtml(it, list, opts), но нам нужен только it.
-            inv.cardHtml = function () {
+            this._hookedCardHtml = function () {
                 const html = self._origCardHtml.apply(inv, arguments);
                 try {
                     return self.injectTipMedian(html, arguments[0]);
@@ -11354,6 +11205,7 @@ Object.assign(Utils, UtilsApi);
                     return html;
                 }
             };
+            inv.cardHtml = this._hookedCardHtml;
             return true;
         },
 
@@ -11373,58 +11225,63 @@ Object.assign(Utils, UtilsApi);
          * @returns {boolean} хук установлен
          */
         hookItemBody() {
-            if (this._itemBodyHooked) return true;
             const self = this;
 
             // Чистая функция, возвращающая HTML строкой — лучший вариант.
-            const body = G.itemBody;
-            if (typeof body === 'function') {
-                this._origItemBody = body;
-                this._itemBodyHooked = true;
-                G.itemBody = function () {
-                    const html = self._origItemBody.apply(G, arguments);
-                    try {
-                        return self.injectTipMedian(html, arguments[0]);
-                    } catch (e) {
-                        dbg('[AUCTION] хук itemBody:', e);
-                        return html;
-                    }
-                };
-                return true;
+            if (!this._itemBodyHooked) {
+                const body = G.itemBody;
+                if (typeof body === 'function') {
+                    this._origItemBody = body;
+                    this._hookedItemBody = function () {
+                        const html = self._origItemBody.apply(G, arguments);
+                        try {
+                            return self.injectTipMedian(html, arguments[0]);
+                        } catch (e) {
+                            dbg('[AUCTION] хук itemBody:', e);
+                            return html;
+                        }
+                    };
+                    G.itemBody = this._hookedItemBody;
+                    this._itemBodyHooked = true;
+                }
             }
 
             // cardTip: может вернуть строку, а может писать в #lg-tip сам.
-            const tip = G.cardTip;
-            if (typeof tip === 'function') {
-                this._origCardTip = tip;
-                this._itemBodyHooked = true;
-                G.cardTip = function () {
-                    const out = self._origCardTip.apply(G, arguments);
-                    if (typeof out === 'string') {
+            if (!this._cardTipHooked) {
+                const tip = G.cardTip;
+                if (typeof tip === 'function') {
+                    this._origCardTip = tip;
+                    this._hookedCardTip = function () {
+                        const out = self._origCardTip.apply(G, arguments);
+                        if (typeof out === 'string') {
+                            try {
+                                return self.injectTipMedian(out, arguments[1]);
+                            } catch (e) {
+                                dbg('[AUCTION] хук cardTip:', e);
+                                return out;
+                            }
+                        }
+                        // void: разметка уже улетела в #lg-tip — дописываем строку
+                        // один раз (маркер не даст вставить её повторно).
                         try {
-                            return self.injectTipMedian(out, arguments[1]);
+                            const openTip = document.getElementById('lg-tip');
+                            if (openTip && !openTip.hidden && !openTip.querySelector('.lg-market-median')) {
+                                self.attachMarketMedian(openTip);
+                            }
                         } catch (e) {
-                            dbg('[AUCTION] хук cardTip:', e);
-                            return out;
+                            dbg('[AUCTION] хук cardTip (dom):', e);
                         }
-                    }
-                    // void: разметка уже улетела в #lg-tip — дописываем строку
-                    // один раз (маркер не даст вставить её повторно).
-                    try {
-                        const openTip = document.getElementById('lg-tip');
-                        if (openTip && !openTip.hidden && !openTip.querySelector('.lg-market-median')) {
-                            self.attachMarketMedian(openTip);
-                        }
-                    } catch (e) {
-                        dbg('[AUCTION] хук cardTip (dom):', e);
-                    }
-                    return out;
-                };
-                return true;
+                        return out;
+                    };
+                    G.cardTip = this._hookedCardTip;
+                    this._cardTipHooked = true;
+                }
             }
 
             // Генераторов пока нет — ждём, как и хук LGInventory.cardHtml.
-            if (!this._itemBodyTimer && typeof setInterval === 'function') {
+            // Опрос продолжается, пока не пойманы оба генератора (или 60 с).
+            if ((!this._itemBodyHooked || !this._cardTipHooked) &&
+                !this._itemBodyTimer && typeof setInterval === 'function') {
                 let tries = 0;
                 this._itemBodyTimer = setInterval(() => {
                     tries += 1;
@@ -11434,7 +11291,87 @@ Object.assign(Utils, UtilsApi);
                     }
                 }, 500);
             }
-            return false;
+            return this._itemBodyHooked && this._cardTipHooked;
+        },
+
+        /**
+         * 11.7.2.1: снятие всех следов модуля при перезапуске скрипта.
+         *
+         * Восстанавливаем генераторы карточек ТОЛЬКО если на месте стоит
+         * наша обёртка (identity-check): иначе игра/другой инстанс уже
+         * заменили функцию, и затирать её нельзя. Флаги сбрасываем всегда,
+         * чтобы повторный init() заново поставил хуки.
+         */
+        destroy() {
+            // Тикер кулдауна полного сканирования.
+            this.stopFullScanTick();
+
+            if (this._cardHtmlTimer) {
+                clearInterval(this._cardHtmlTimer);
+                this._cardHtmlTimer = null;
+            }
+            if (this._itemBodyTimer) {
+                clearInterval(this._itemBodyTimer);
+                this._itemBodyTimer = null;
+            }
+
+            if (this._tipObserver) {
+                try { this._tipObserver.disconnect(); } catch (e) {}
+                this._tipObserver = null;
+            }
+
+            const inv = G.LGInventory;
+            if (this._cardHtmlHooked && this._hookedCardHtml &&
+                inv && inv.cardHtml === this._hookedCardHtml) {
+                inv.cardHtml = this._origCardHtml;
+            }
+            if (this._itemBodyHooked && this._hookedItemBody &&
+                G.itemBody === this._hookedItemBody) {
+                G.itemBody = this._origItemBody;
+            }
+            if (this._cardTipHooked && this._hookedCardTip &&
+                G.cardTip === this._hookedCardTip) {
+                G.cardTip = this._origCardTip;
+            }
+
+            this._cardHtmlHooked = false;
+            this._itemBodyHooked = false;
+            this._cardTipHooked = false;
+            this._hookedCardHtml = null;
+            this._hookedItemBody = null;
+            this._hookedCardTip = null;
+            this._origCardHtml = null;
+            this._origItemBody = null;
+            this._origCardTip = null;
+        },
+
+        /**
+         * Модальное подтверждение в стиле аддона вместо нативного confirm().
+         * UI.showModal здесь не подходит: он закрыл бы окно сканера, поэтому
+         * рисуем отдельную компактную карточку поверх него.
+         *
+         * @param {string} message текст вопроса
+         * @param {Function} onConfirm действие после подтверждения
+         */
+        _confirmAction(message, onConfirm) {
+            document.querySelector('.lg-auction-confirm')?.remove();
+            const box = document.createElement('div');
+            box.className = `${DOM_IDS.customModal} custom-modal modal-compact lg-auction-confirm`;
+            box.style.zIndex = '10050';
+            box.innerHTML = `
+                <h2>Подтверждение</h2>
+                <div style="font-size:13px; line-height:1.5; color:#e8dfd0;">${Utils.escapeHtml(message)}</div>
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                    <button type="button" data-act="cancel" style="background:#2a2030; border:1px solid #44374a; color:#d8c9a8; padding:7px 14px; border-radius:6px; font-weight:bold; cursor:pointer;">Отмена</button>
+                    <button type="button" data-act="ok" style="background:#caa55c; border:1px solid #caa55c; color:#1d1620; padding:7px 14px; border-radius:6px; font-weight:bold; cursor:pointer;">Подтвердить</button>
+                </div>`;
+            const close = () => box.remove();
+            box.querySelector('[data-act="cancel"]').addEventListener('click', close);
+            box.querySelector('[data-act="ok"]').addEventListener('click', () => {
+                close();
+                try { onConfirm(); } catch (e) { dbg('[AUCTION] confirm action:', e); }
+            });
+            document.body.appendChild(box);
         },
 
         /**
@@ -12196,20 +12133,6 @@ Object.assign(Utils, UtilsApi);
             return '';
         },
 
-        /**
-         * v11.6.5b: ограничение ввода пользователя — цена обрезается до
-         * лимита канала и приводится к целым меди (для поля ввода лота).
-         * 0 означает «цена не задана» и вызывающий код должен это отсечь.
-         *
-         * @param {number} price введённая цена, меди.
-         * @returns {number} цена в диапазоне 0..maxLotPrice().
-         */
-        clampLotPrice(price) {
-            const p = Math.trunc(Number(price));
-            if (!Number.isFinite(p) || p <= 0) return 0;
-            return Math.min(p, this.maxLotPrice());
-        },
-
         async open() {
             UI.showModal(`<h2>🔍 Сканер Аукциона <button class="custom-close" id="custom-close-btn">✖</button></h2><div class="loader">Считаем цены...</div>`);
             try {
@@ -12670,13 +12593,13 @@ Object.assign(Utils, UtilsApi);
                         const isRaffle = btn.getAttribute('data-raffle') === 'true';
                         const raffleEnd = Number(btn.getAttribute('data-raffle-end')) || 0;
                         if (!lotId) {
-                            alert('Не удалось определить ID лота');
+                            UI.showToast('Не удалось определить ID лота', true);
                             return;
                         }
                         // Защита от ложных покупок: цена/уровень могли измениться
                         // после отрисовки таблицы — проверяем ещё раз перед запросом.
                         if (!Number.isFinite(price) || price <= 0) {
-                            alert('Некорректная цена лота — обновите список');
+                            UI.showToast('Некорректная цена лота — обновите список', true);
                             return;
                         }
                         // 11.6.5b: цена лота выше лимита (GAME_DATA.AUCTION_MAX_PRICE
@@ -12684,45 +12607,48 @@ Object.assign(Utils, UtilsApi);
                         // должен, значит данные устарели или подменены: блокируем.
                         const priceBlock = this.priceBlockedReason(price);
                         if (priceBlock) {
-                            alert(priceBlock);
+                            UI.showToast(priceBlock, true);
                             return;
                         }
                         if (this.myLevel < this.tradeMinLevel) {
-                            alert(`Обмен и передача доступны с ${this.tradeMinLevel} уровня (сейчас у тебя ${this.myLevel}-й)`);
+                            UI.showToast(`Обмен и передача доступны с ${this.tradeMinLevel} уровня (сейчас у тебя ${this.myLevel}-й)`, true);
                             return;
                         }
                         // Розыгрыш закончился между отрисовкой и кликом: без этого
                         // «Хочу» улетал бы как покупка по старой цене.
                         if (isRaffle && raffleEnd && raffleEnd <= Date.now()) {
-                            alert('Розыгрыш уже завершён — обновите список');
+                            UI.showToast('Розыгрыш уже завершён — обновите список', true);
                             return;
                         }
 
                         const actionText = isRaffle ? 'подать заявку на розыгрыш' : 'купить';
-                        if (!window.confirm(`Вы уверены, что хотите ${actionText} ${name} за ${Utils.formatMoney(price)}?`)) return;
+                        this._confirmAction(
+                            `Вы уверены, что хотите ${actionText} ${name} за ${Utils.formatMoney(price)}?`,
+                            async () => {
+                                btn.disabled = true;
+                                const origText = btn.textContent;
+                                btn.textContent = '...';
 
-                        btn.disabled = true;
-                        const origText = btn.textContent;
-                        btn.textContent = '...';
-
-                        try {
-                            const res = await Utils.fetchApi('/api/aucBuy', { lot: String(lotId), price: Number(price) });
-                            const data = res?.body || res;
-                            if (data && (data.ok || data.success || !data.error)) {
-                                const successMsg = isRaffle ? 'Заявка на розыгрыш подана!' : `Успешно куплено: ${name}!`;
-                                alert(successMsg);
-                                Auction.open(); // перезагрузить список
-                            } else {
-                                const errMsg = data?.error || data?.msg || data?.err || 'Не удалось купить лот';
-                                alert(isRaffle ? `Ошибка заявки: ${errMsg}` : `Ошибка покупки: ${errMsg}`);
-                                btn.disabled = false;
-                                btn.textContent = origText;
+                                try {
+                                    const res = await Utils.fetchApi('/api/aucBuy', { lot: String(lotId), price: Number(price) });
+                                    const data = res?.body || res;
+                                    if (data && (data.ok || data.success || !data.error)) {
+                                        const successMsg = isRaffle ? 'Заявка на розыгрыш подана!' : `Успешно куплено: ${name}!`;
+                                        UI.showToast(successMsg);
+                                        Auction.open(); // перезагрузить список
+                                    } else {
+                                        const errMsg = data?.error || data?.msg || data?.err || 'Не удалось купить лот';
+                                        UI.showToast(isRaffle ? `Ошибка заявки: ${errMsg}` : `Ошибка покупки: ${errMsg}`, true);
+                                        btn.disabled = false;
+                                        btn.textContent = origText;
+                                    }
+                                } catch (err) {
+                                    UI.showToast(isRaffle ? `Ошибка заявки: ${err.message || err}` : `Ошибка покупки: ${err.message || err}`, true);
+                                    btn.disabled = false;
+                                    btn.textContent = origText;
+                                }
                             }
-                        } catch (err) {
-                            alert(isRaffle ? `Ошибка заявки: ${err.message || err}` : `Ошибка покупки: ${err.message || err}`);
-                            btn.disabled = false;
-                            btn.textContent = origText;
-                        }
+                        );
                     });
                 }
 
@@ -12883,35 +12809,6 @@ const Players = {
         _lastAuctionScan: 0,
         _lastMineStateScan: 0,
         currentDMPeer: null,
-        // Непрочитанные ЛС: { 'ник': количество }
-        unreadDMs: {},
-
-        getUnreadDM(nick) {
-            if (!nick) return 0;
-            return this.unreadDMs[String(nick).trim().toLowerCase()] || 0;
-        },
-
-        setUnreadDM(nick, count) {
-            if (!nick) return;
-            const key = String(nick).trim().toLowerCase();
-            const num = Math.max(0, Number(count) || 0);
-            if (num > 0) this.unreadDMs[key] = num;
-            else delete this.unreadDMs[key];
-        },
-
-        addUnreadDM(nick) {
-            if (!nick) return 0;
-            const key = String(nick).trim().toLowerCase();
-            this.unreadDMs[key] = (this.unreadDMs[key] || 0) + 1;
-            return this.unreadDMs[key];
-        },
-
-        clearUnreadDM(nick) {
-            if (!nick) return;
-            const key = String(nick).trim().toLowerCase();
-            if (!(key in this.unreadDMs)) return;
-            delete this.unreadDMs[key];
-        },
 
         init() {
             (document.getElementById(DOM_IDS.btnPlayers) || document.getElementById('btn-players'))?.addEventListener('click', () => this.open());
@@ -13277,46 +13174,6 @@ const Players = {
             }
         },
 
-        handleIncomingDM(author, text, to = null, ts = null) {
-            if (!text) return;
-            const myNick = this.getMyNick();
-            const isSelf = (myNick && author && author.toLowerCase() === myNick.toLowerCase()) || author === 'Я';
-
-            let peerNick = isSelf ? (to || '') : author;
-            if (!peerNick) return;
-
-            const fromNick = author || (isSelf ? myNick : peerNick);
-            const toNick = to || (isSelf ? peerNick : myNick);
-            const timeStr = new Date(ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-            const saved = this.saveDMMessage(peerNick, {
-                from: fromNick,
-                to: toNick,
-                text,
-                time: timeStr,
-                ts: ts || Date.now()
-            });
-
-            if (this.currentDMPeer && this.currentDMPeer.toLowerCase() === peerNick.toLowerCase()) {
-                // Диалог открыт — сообщение сразу прочитано
-                this.clearUnreadDM(peerNick);
-                this.renderDMMessages(peerNick);
-            } else if (!isSelf && saved) {
-                // Счётчик непрочитанных + кликабельный тост: открываем окно
-                // «Разведка» сразу на диалоге с этим игроком. v11.7.0: раньше
-                // тост дёргал Chat.openDM() из удалённой подсистемы чата.
-                this.addUnreadDM(peerNick);
-                UI.showToast(
-                    `✉️ ЛС от ${peerNick}: ${text.length > 25 ? text.slice(0, 25) + '...' : text}`,
-                    false,
-                    async () => {
-                        await this.open();
-                        this.openDossier(peerNick, 'players', true);
-                    }
-                );
-            }
-        },
-
         renderDMMessages(nick) {
             const historyBox = document.getElementById('friend-dm-history');
             if (!historyBox) return;
@@ -13463,9 +13320,6 @@ const Players = {
             const listEl = document.getElementById('players-view-list');
             const dossierEl = document.getElementById('players-view-dossier');
             if (!listEl || !dossierEl) return;
-
-            // Открыли диалог — непрочитанные ЛС от этого игрока обнуляем
-            if (forceDM) this.clearUnreadDM(nick);
 
             listEl.style.display = 'none';
             dossierEl.style.display = 'flex';
@@ -15216,30 +15070,6 @@ const PocketCity = (() => {
             Utils.copyText(text).then(ok => (ok ? done() : fail()), fail);
         },
 
-        /**
-         * Вставка подсказки в поле команды похода.
-         *
-         * v11.6.2b.1: логика (нативный сеттер value + input/change, обход
-         * запрета вставки quest.js) вынесена в общий хелпер core/utils.js —
-         * он же нужен кнопке «❤» в модуле пати. Автоотправки нет: игрок жмёт
-         * Enter сам.
-         *
-         * v11.7.1: кнопка «Вставить» из уведомления убрана (остался только
-         * клик по слову = копирование), поэтому метод пока НЕ вызывается из
-         * UI. Оставлен для консольной отладки и возможного возврата кнопки —
-         * удаление согласовывать с владельцем проекта.
-         *
-         * @returns {boolean} true — текст оказался в поле ввода
-         */
-        _insert(text) {
-            if (typeof Utils === 'undefined' || typeof Utils.insertToQuestChat !== 'function') return false;
-            const inserted = Utils.insertToQuestChat(text);
-            if (inserted && typeof UI !== 'undefined' && UI.showToast) {
-                UI.showToast(`Вставлено: ${text} — Enter, чтобы отправить`);
-            }
-            return inserted;
-        },
-
         _render(res) {
             if (!this._el) return;
             if (!res || res.action === 'IDLE') {
@@ -15440,6 +15270,7 @@ const PocketCity = (() => {
         // перетаскивание за заголовок двигает оба блока сразу.
         HUD_ID: `${RAND_ID}-party-hud`,
         _hudResizeBound: false, // слушатель resize навешен (clamp при смене размера)
+        _onHudResize: null,     // ссылка на обработчик resize — снимаем в destroy()
         // id панели с префиксом RAND_ID: чужие page-стили не должны её зацепить.
         PANEL_ID: `${RAND_ID}-party-hp-panel`,
 
@@ -15972,7 +15803,8 @@ const PocketCity = (() => {
             // Смена размера окна: панель могла уехать за границы (п.6).
             if (!this._hudResizeBound) {
                 this._hudResizeBound = true;
-                window.addEventListener('resize', () => this._clampHud());
+                this._onHudResize = () => this._clampHud();
+                window.addEventListener('resize', this._onHudResize);
             }
             return hud;
         },
@@ -17215,6 +17047,16 @@ const PocketCity = (() => {
             // инстанс не должен опрашивать чат прошлой пати.
             this._unbindChatFocusSync();
             this._unhookLiveLink();
+            // 11.7.2.1: снимаем resize-слушатель HUD — иначе старый инстанс
+            // продолжал бы clamp'ить уже удалённый контейнер.
+            if (this._onHudResize) {
+                window.removeEventListener('resize', this._onHudResize);
+                this._onHudResize = null;
+            }
+            this._hudResizeBound = false;
+            // Модалка пати не должна пережить выключение модуля; остальной
+            // DOM аддона main.js убирает после shutdown().
+            document.querySelectorAll('.party-modal').forEach(el => el.remove());
         },
 
         /**
@@ -17921,11 +17763,6 @@ const PocketCity = (() => {
             } catch (e) {
                 return '';
             }
-        },
-
-        /** Для диагностики: последний валидный логин либо пустая строка. */
-        getMyLogin() {
-            return this._myLogin || '';
         },
 
         /** Канал игры — не игрок: его сервисные сообщения не подсвечиваем. */
@@ -21097,7 +20934,7 @@ const PocketCity = (() => {
     //
     // Все зависимости лежат в общем IIFE-скоупе сборки, импортов нет
     // (build.js просто конкатенирует файлы в описанном ниже порядке):
-    //   core/constants.js    -> G, DEBUG, dbg, RAND_ID, DOM_IDS, API_BASE, Utils={}, randomDelay
+    //   core/constants.js    -> G, DEBUG, dbg, RAND_ID, DOM_IDS, API_BASE, Utils={}
     //   core/utils-format.js -> Utils.calculateMedian / formatMoney / parseCoinsText / formatCoinsHtml / formatTimeLeft
     //   core/utils-api.js    -> Utils.apiPath / fetchApi
     //   core/utils-art.js    -> Utils.getItemArtSvg / getItemArtHtml / getItemName / getItemIcon + декор UI
@@ -21108,7 +20945,7 @@ const PocketCity = (() => {
     //   core/ui.js     -> UI
     //   modules/*      -> BuildSim, HeroPlanner, Auction, Players,
     //                     PocketCity, CombatAssistant, Party, AddonPresence,
-    //                     Arena, Miner (заглушка)
+    //                     Arena, GuildSummary
     // ============================================================
 
     // 5.3. Защита от повторного запуска (single-instance guard)
@@ -21312,7 +21149,6 @@ const PocketCity = (() => {
             UI.openThanks();
         });
 
-        Miner.init();
         BuildSim.init();        // без кнопки — регистрирует только глобальный клик для .sim-card
         HeroPlanner.init();     // кнопка FAB ведёт сюда
         Auction.init();
@@ -21358,7 +21194,6 @@ const PocketCity = (() => {
             Utils,
             UI,
             UITemplates,
-            Miner,
             BuildSim,
             HeroPlanner,
             Auction,
@@ -21373,11 +21208,6 @@ const PocketCity = (() => {
             RAND_ID,
             _booted: true,
             shutdown: () => {
-                if (Miner.abortController) {
-                    try { Miner.abortController.abort(); } catch(e) {}
-                    Miner.abortController = null;
-                }
-                Miner.stopMining();
                 if (UI._hudTimer) {
                     clearInterval(UI._hudTimer);
                     UI._hudTimer = null;
@@ -21403,6 +21233,11 @@ const PocketCity = (() => {
                 // 11.6.2b: гасим интервал боевого ассистента и убираем его контейнер,
                 // иначе после перезапуска скрипта тикали бы два таймера.
                 CombatAssistant.destroy();
+                // 11.7.2.1: снимаем хуки генераторов карточек предметов и
+                // наблюдатель тултипов Аукциона, гасим его таймеры — иначе
+                // после перезапуска старый инстанс продолжал бы дописывать
+                // медианы и восстанавливал бы себя поверх новых хуков.
+                try { Auction.destroy?.(); } catch (e) {}
                 // Арена: снимаем MutationObserver, чистим кэши героев/состава
                 // и убираем свои бейджи и вкладку из живого DOM.
                 try { Arena.destroy?.(); } catch (e) {}

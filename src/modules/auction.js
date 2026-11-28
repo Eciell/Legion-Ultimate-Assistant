@@ -104,6 +104,23 @@
         fullScanPending: false,
         _fullScanTimer: null,
 
+        // 11.7.2.1: хуки генераторов карточек предметов и их таймеры.
+        // Каждый хук живёт со своим флагом и ссылкой на нашу обёртку:
+        // destroy() снимает только то, что реально поставил этот инстанс
+        // (identity-check), и не затирает чужой/новый хук после перезапуска.
+        _cardHtmlHooked: false,
+        _itemBodyHooked: false,
+        _cardTipHooked: false,
+        _hookedCardHtml: null,
+        _hookedItemBody: null,
+        _hookedCardTip: null,
+        _origCardHtml: null,
+        _origItemBody: null,
+        _origCardTip: null,
+        _cardHtmlTimer: null,
+        _itemBodyTimer: null,
+        _tipObserver: null,
+
         // Базовая ценность (v) по редкости — фолбэк, если сервер не прислал
         // items[id].v (ивентовые и новые предметы). Значения из game-data.js
         // (RARITY_LIST) и применяются напрямую, без множителей по слоту.
@@ -832,7 +849,7 @@
             const self = this;
             // arguments пробрасываем как есть: в клиенте сигнатура
             // cardHtml(it, list, opts), но нам нужен только it.
-            inv.cardHtml = function () {
+            this._hookedCardHtml = function () {
                 const html = self._origCardHtml.apply(inv, arguments);
                 try {
                     return self.injectTipMedian(html, arguments[0]);
@@ -843,6 +860,7 @@
                     return html;
                 }
             };
+            inv.cardHtml = this._hookedCardHtml;
             return true;
         },
 
@@ -862,58 +880,63 @@
          * @returns {boolean} хук установлен
          */
         hookItemBody() {
-            if (this._itemBodyHooked) return true;
             const self = this;
 
             // Чистая функция, возвращающая HTML строкой — лучший вариант.
-            const body = G.itemBody;
-            if (typeof body === 'function') {
-                this._origItemBody = body;
-                this._itemBodyHooked = true;
-                G.itemBody = function () {
-                    const html = self._origItemBody.apply(G, arguments);
-                    try {
-                        return self.injectTipMedian(html, arguments[0]);
-                    } catch (e) {
-                        dbg('[AUCTION] хук itemBody:', e);
-                        return html;
-                    }
-                };
-                return true;
+            if (!this._itemBodyHooked) {
+                const body = G.itemBody;
+                if (typeof body === 'function') {
+                    this._origItemBody = body;
+                    this._hookedItemBody = function () {
+                        const html = self._origItemBody.apply(G, arguments);
+                        try {
+                            return self.injectTipMedian(html, arguments[0]);
+                        } catch (e) {
+                            dbg('[AUCTION] хук itemBody:', e);
+                            return html;
+                        }
+                    };
+                    G.itemBody = this._hookedItemBody;
+                    this._itemBodyHooked = true;
+                }
             }
 
             // cardTip: может вернуть строку, а может писать в #lg-tip сам.
-            const tip = G.cardTip;
-            if (typeof tip === 'function') {
-                this._origCardTip = tip;
-                this._itemBodyHooked = true;
-                G.cardTip = function () {
-                    const out = self._origCardTip.apply(G, arguments);
-                    if (typeof out === 'string') {
+            if (!this._cardTipHooked) {
+                const tip = G.cardTip;
+                if (typeof tip === 'function') {
+                    this._origCardTip = tip;
+                    this._hookedCardTip = function () {
+                        const out = self._origCardTip.apply(G, arguments);
+                        if (typeof out === 'string') {
+                            try {
+                                return self.injectTipMedian(out, arguments[1]);
+                            } catch (e) {
+                                dbg('[AUCTION] хук cardTip:', e);
+                                return out;
+                            }
+                        }
+                        // void: разметка уже улетела в #lg-tip — дописываем строку
+                        // один раз (маркер не даст вставить её повторно).
                         try {
-                            return self.injectTipMedian(out, arguments[1]);
+                            const openTip = document.getElementById('lg-tip');
+                            if (openTip && !openTip.hidden && !openTip.querySelector('.lg-market-median')) {
+                                self.attachMarketMedian(openTip);
+                            }
                         } catch (e) {
-                            dbg('[AUCTION] хук cardTip:', e);
-                            return out;
+                            dbg('[AUCTION] хук cardTip (dom):', e);
                         }
-                    }
-                    // void: разметка уже улетела в #lg-tip — дописываем строку
-                    // один раз (маркер не даст вставить её повторно).
-                    try {
-                        const openTip = document.getElementById('lg-tip');
-                        if (openTip && !openTip.hidden && !openTip.querySelector('.lg-market-median')) {
-                            self.attachMarketMedian(openTip);
-                        }
-                    } catch (e) {
-                        dbg('[AUCTION] хук cardTip (dom):', e);
-                    }
-                    return out;
-                };
-                return true;
+                        return out;
+                    };
+                    G.cardTip = this._hookedCardTip;
+                    this._cardTipHooked = true;
+                }
             }
 
             // Генераторов пока нет — ждём, как и хук LGInventory.cardHtml.
-            if (!this._itemBodyTimer && typeof setInterval === 'function') {
+            // Опрос продолжается, пока не пойманы оба генератора (или 60 с).
+            if ((!this._itemBodyHooked || !this._cardTipHooked) &&
+                !this._itemBodyTimer && typeof setInterval === 'function') {
                 let tries = 0;
                 this._itemBodyTimer = setInterval(() => {
                     tries += 1;
@@ -923,7 +946,87 @@
                     }
                 }, 500);
             }
-            return false;
+            return this._itemBodyHooked && this._cardTipHooked;
+        },
+
+        /**
+         * 11.7.2.1: снятие всех следов модуля при перезапуске скрипта.
+         *
+         * Восстанавливаем генераторы карточек ТОЛЬКО если на месте стоит
+         * наша обёртка (identity-check): иначе игра/другой инстанс уже
+         * заменили функцию, и затирать её нельзя. Флаги сбрасываем всегда,
+         * чтобы повторный init() заново поставил хуки.
+         */
+        destroy() {
+            // Тикер кулдауна полного сканирования.
+            this.stopFullScanTick();
+
+            if (this._cardHtmlTimer) {
+                clearInterval(this._cardHtmlTimer);
+                this._cardHtmlTimer = null;
+            }
+            if (this._itemBodyTimer) {
+                clearInterval(this._itemBodyTimer);
+                this._itemBodyTimer = null;
+            }
+
+            if (this._tipObserver) {
+                try { this._tipObserver.disconnect(); } catch (e) {}
+                this._tipObserver = null;
+            }
+
+            const inv = G.LGInventory;
+            if (this._cardHtmlHooked && this._hookedCardHtml &&
+                inv && inv.cardHtml === this._hookedCardHtml) {
+                inv.cardHtml = this._origCardHtml;
+            }
+            if (this._itemBodyHooked && this._hookedItemBody &&
+                G.itemBody === this._hookedItemBody) {
+                G.itemBody = this._origItemBody;
+            }
+            if (this._cardTipHooked && this._hookedCardTip &&
+                G.cardTip === this._hookedCardTip) {
+                G.cardTip = this._origCardTip;
+            }
+
+            this._cardHtmlHooked = false;
+            this._itemBodyHooked = false;
+            this._cardTipHooked = false;
+            this._hookedCardHtml = null;
+            this._hookedItemBody = null;
+            this._hookedCardTip = null;
+            this._origCardHtml = null;
+            this._origItemBody = null;
+            this._origCardTip = null;
+        },
+
+        /**
+         * Модальное подтверждение в стиле аддона вместо нативного confirm().
+         * UI.showModal здесь не подходит: он закрыл бы окно сканера, поэтому
+         * рисуем отдельную компактную карточку поверх него.
+         *
+         * @param {string} message текст вопроса
+         * @param {Function} onConfirm действие после подтверждения
+         */
+        _confirmAction(message, onConfirm) {
+            document.querySelector('.lg-auction-confirm')?.remove();
+            const box = document.createElement('div');
+            box.className = `${DOM_IDS.customModal} custom-modal modal-compact lg-auction-confirm`;
+            box.style.zIndex = '10050';
+            box.innerHTML = `
+                <h2>Подтверждение</h2>
+                <div style="font-size:13px; line-height:1.5; color:#e8dfd0;">${Utils.escapeHtml(message)}</div>
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                    <button type="button" data-act="cancel" style="background:#2a2030; border:1px solid #44374a; color:#d8c9a8; padding:7px 14px; border-radius:6px; font-weight:bold; cursor:pointer;">Отмена</button>
+                    <button type="button" data-act="ok" style="background:#caa55c; border:1px solid #caa55c; color:#1d1620; padding:7px 14px; border-radius:6px; font-weight:bold; cursor:pointer;">Подтвердить</button>
+                </div>`;
+            const close = () => box.remove();
+            box.querySelector('[data-act="cancel"]').addEventListener('click', close);
+            box.querySelector('[data-act="ok"]').addEventListener('click', () => {
+                close();
+                try { onConfirm(); } catch (e) { dbg('[AUCTION] confirm action:', e); }
+            });
+            document.body.appendChild(box);
         },
 
         /**
@@ -1685,20 +1788,6 @@
             return '';
         },
 
-        /**
-         * v11.6.5b: ограничение ввода пользователя — цена обрезается до
-         * лимита канала и приводится к целым меди (для поля ввода лота).
-         * 0 означает «цена не задана» и вызывающий код должен это отсечь.
-         *
-         * @param {number} price введённая цена, меди.
-         * @returns {number} цена в диапазоне 0..maxLotPrice().
-         */
-        clampLotPrice(price) {
-            const p = Math.trunc(Number(price));
-            if (!Number.isFinite(p) || p <= 0) return 0;
-            return Math.min(p, this.maxLotPrice());
-        },
-
         async open() {
             UI.showModal(`<h2>🔍 Сканер Аукциона <button class="custom-close" id="custom-close-btn">✖</button></h2><div class="loader">Считаем цены...</div>`);
             try {
@@ -2159,13 +2248,13 @@
                         const isRaffle = btn.getAttribute('data-raffle') === 'true';
                         const raffleEnd = Number(btn.getAttribute('data-raffle-end')) || 0;
                         if (!lotId) {
-                            alert('Не удалось определить ID лота');
+                            UI.showToast('Не удалось определить ID лота', true);
                             return;
                         }
                         // Защита от ложных покупок: цена/уровень могли измениться
                         // после отрисовки таблицы — проверяем ещё раз перед запросом.
                         if (!Number.isFinite(price) || price <= 0) {
-                            alert('Некорректная цена лота — обновите список');
+                            UI.showToast('Некорректная цена лота — обновите список', true);
                             return;
                         }
                         // 11.6.5b: цена лота выше лимита (GAME_DATA.AUCTION_MAX_PRICE
@@ -2173,45 +2262,48 @@
                         // должен, значит данные устарели или подменены: блокируем.
                         const priceBlock = this.priceBlockedReason(price);
                         if (priceBlock) {
-                            alert(priceBlock);
+                            UI.showToast(priceBlock, true);
                             return;
                         }
                         if (this.myLevel < this.tradeMinLevel) {
-                            alert(`Обмен и передача доступны с ${this.tradeMinLevel} уровня (сейчас у тебя ${this.myLevel}-й)`);
+                            UI.showToast(`Обмен и передача доступны с ${this.tradeMinLevel} уровня (сейчас у тебя ${this.myLevel}-й)`, true);
                             return;
                         }
                         // Розыгрыш закончился между отрисовкой и кликом: без этого
                         // «Хочу» улетал бы как покупка по старой цене.
                         if (isRaffle && raffleEnd && raffleEnd <= Date.now()) {
-                            alert('Розыгрыш уже завершён — обновите список');
+                            UI.showToast('Розыгрыш уже завершён — обновите список', true);
                             return;
                         }
 
                         const actionText = isRaffle ? 'подать заявку на розыгрыш' : 'купить';
-                        if (!window.confirm(`Вы уверены, что хотите ${actionText} ${name} за ${Utils.formatMoney(price)}?`)) return;
+                        this._confirmAction(
+                            `Вы уверены, что хотите ${actionText} ${name} за ${Utils.formatMoney(price)}?`,
+                            async () => {
+                                btn.disabled = true;
+                                const origText = btn.textContent;
+                                btn.textContent = '...';
 
-                        btn.disabled = true;
-                        const origText = btn.textContent;
-                        btn.textContent = '...';
-
-                        try {
-                            const res = await Utils.fetchApi('/api/aucBuy', { lot: String(lotId), price: Number(price) });
-                            const data = res?.body || res;
-                            if (data && (data.ok || data.success || !data.error)) {
-                                const successMsg = isRaffle ? 'Заявка на розыгрыш подана!' : `Успешно куплено: ${name}!`;
-                                alert(successMsg);
-                                Auction.open(); // перезагрузить список
-                            } else {
-                                const errMsg = data?.error || data?.msg || data?.err || 'Не удалось купить лот';
-                                alert(isRaffle ? `Ошибка заявки: ${errMsg}` : `Ошибка покупки: ${errMsg}`);
-                                btn.disabled = false;
-                                btn.textContent = origText;
+                                try {
+                                    const res = await Utils.fetchApi('/api/aucBuy', { lot: String(lotId), price: Number(price) });
+                                    const data = res?.body || res;
+                                    if (data && (data.ok || data.success || !data.error)) {
+                                        const successMsg = isRaffle ? 'Заявка на розыгрыш подана!' : `Успешно куплено: ${name}!`;
+                                        UI.showToast(successMsg);
+                                        Auction.open(); // перезагрузить список
+                                    } else {
+                                        const errMsg = data?.error || data?.msg || data?.err || 'Не удалось купить лот';
+                                        UI.showToast(isRaffle ? `Ошибка заявки: ${errMsg}` : `Ошибка покупки: ${errMsg}`, true);
+                                        btn.disabled = false;
+                                        btn.textContent = origText;
+                                    }
+                                } catch (err) {
+                                    UI.showToast(isRaffle ? `Ошибка заявки: ${err.message || err}` : `Ошибка покупки: ${err.message || err}`, true);
+                                    btn.disabled = false;
+                                    btn.textContent = origText;
+                                }
                             }
-                        } catch (err) {
-                            alert(isRaffle ? `Ошибка заявки: ${err.message || err}` : `Ошибка покупки: ${err.message || err}`);
-                            btn.disabled = false;
-                            btn.textContent = origText;
-                        }
+                        );
                     });
                 }
 

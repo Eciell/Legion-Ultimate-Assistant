@@ -68,7 +68,6 @@
                         <span class="fab-arrow" aria-hidden="true">▼</span>
                     </div>
                     <div class="fab-section-body">
-                        <button class="fab-menu-item" id="${d.btnAutoMine}">⛏️ Умная Шахта (Выкл)</button>
                         <button class="fab-menu-item" id="${d.btnBuildSim}">⚙️ Планировщик Героя</button>
                         <button class="fab-menu-item" id="${d.btnAuctionScan}">🔍 Сканер Аукциона</button>
                         <button class="fab-menu-item" id="${d.btnPocketCity}">🏰 Карманный Город</button>

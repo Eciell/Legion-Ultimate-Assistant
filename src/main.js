@@ -3,7 +3,7 @@
     //
     // Все зависимости лежат в общем IIFE-скоупе сборки, импортов нет
     // (build.js просто конкатенирует файлы в описанном ниже порядке):
-    //   core/constants.js    -> G, DEBUG, dbg, RAND_ID, DOM_IDS, API_BASE, Utils={}, randomDelay
+    //   core/constants.js    -> G, DEBUG, dbg, RAND_ID, DOM_IDS, API_BASE, Utils={}
     //   core/utils-format.js -> Utils.calculateMedian / formatMoney / parseCoinsText / formatCoinsHtml / formatTimeLeft
     //   core/utils-api.js    -> Utils.apiPath / fetchApi
     //   core/utils-art.js    -> Utils.getItemArtSvg / getItemArtHtml / getItemName / getItemIcon + декор UI
@@ -14,7 +14,7 @@
     //   core/ui.js     -> UI
     //   modules/*      -> BuildSim, HeroPlanner, Auction, Players,
     //                     PocketCity, CombatAssistant, Party, AddonPresence,
-    //                     Arena, Miner (заглушка)
+    //                     Arena, GuildSummary
     // ============================================================
 
     // 5.3. Защита от повторного запуска (single-instance guard)
@@ -218,7 +218,6 @@
             UI.openThanks();
         });
 
-        Miner.init();
         BuildSim.init();        // без кнопки — регистрирует только глобальный клик для .sim-card
         HeroPlanner.init();     // кнопка FAB ведёт сюда
         Auction.init();
@@ -264,7 +263,6 @@
             Utils,
             UI,
             UITemplates,
-            Miner,
             BuildSim,
             HeroPlanner,
             Auction,
@@ -279,11 +277,6 @@
             RAND_ID,
             _booted: true,
             shutdown: () => {
-                if (Miner.abortController) {
-                    try { Miner.abortController.abort(); } catch(e) {}
-                    Miner.abortController = null;
-                }
-                Miner.stopMining();
                 if (UI._hudTimer) {
                     clearInterval(UI._hudTimer);
                     UI._hudTimer = null;
@@ -309,6 +302,11 @@
                 // 11.6.2b: гасим интервал боевого ассистента и убираем его контейнер,
                 // иначе после перезапуска скрипта тикали бы два таймера.
                 CombatAssistant.destroy();
+                // 11.7.2.1: снимаем хуки генераторов карточек предметов и
+                // наблюдатель тултипов Аукциона, гасим его таймеры — иначе
+                // после перезапуска старый инстанс продолжал бы дописывать
+                // медианы и восстанавливал бы себя поверх новых хуков.
+                try { Auction.destroy?.(); } catch (e) {}
                 // Арена: снимаем MutationObserver, чистим кэши героев/состава
                 // и убираем свои бейджи и вкладку из живого DOM.
                 try { Arena.destroy?.(); } catch (e) {}

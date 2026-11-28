@@ -132,6 +132,7 @@
         // перетаскивание за заголовок двигает оба блока сразу.
         HUD_ID: `${RAND_ID}-party-hud`,
         _hudResizeBound: false, // слушатель resize навешен (clamp при смене размера)
+        _onHudResize: null,     // ссылка на обработчик resize — снимаем в destroy()
         // id панели с префиксом RAND_ID: чужие page-стили не должны её зацепить.
         PANEL_ID: `${RAND_ID}-party-hp-panel`,
 
@@ -664,7 +665,8 @@
             // Смена размера окна: панель могла уехать за границы (п.6).
             if (!this._hudResizeBound) {
                 this._hudResizeBound = true;
-                window.addEventListener('resize', () => this._clampHud());
+                this._onHudResize = () => this._clampHud();
+                window.addEventListener('resize', this._onHudResize);
             }
             return hud;
         },
@@ -1907,6 +1909,16 @@
             // инстанс не должен опрашивать чат прошлой пати.
             this._unbindChatFocusSync();
             this._unhookLiveLink();
+            // 11.7.2.1: снимаем resize-слушатель HUD — иначе старый инстанс
+            // продолжал бы clamp'ить уже удалённый контейнер.
+            if (this._onHudResize) {
+                window.removeEventListener('resize', this._onHudResize);
+                this._onHudResize = null;
+            }
+            this._hudResizeBound = false;
+            // Модалка пати не должна пережить выключение модуля; остальной
+            // DOM аддона main.js убирает после shutdown().
+            document.querySelectorAll('.party-modal').forEach(el => el.remove());
         },
 
         /**

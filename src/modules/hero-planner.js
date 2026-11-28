@@ -573,32 +573,6 @@
             return this.calculateFittingStats(role, level, this.fittingEntries(pool), skills);
         },
 
-        /**
-         * 11.6.5f.1: компактный статус экипировки — одна иконка рядом с
-         * названием предмета вместо отдельной полосы над таблицей.
-         * Полный текст живёт в title (у штрафа — со списком предметов).
-         *
-         * v11.7.1: в шапке карточки заточки больше НЕ используется — там
-         * показывается статус ВЫБРАННОГО предмета (itemIconBadge по gp),
-         * иначе плашка по надетым вещам путала при выборе вещи из сумки.
-         * Метод оставлен как публичный helper сводки штрафа.
-         *
-         * @param {string} role класс героя
-         * @param {Array} items надетые предметы
-         * @returns {string} html
-         */
-        gearSummaryIcon(role, items) {
-            const eff = this.gearPenaltyTotal(role, items);
-            if (!eff.parts.length) {
-                return '<span class="hp-gear-pill ok" title="Экипировка подходит классу: штрафа нет">✓</span>';
-            }
-            const list = eff.parts
-                .map(p => `${p.item.name || p.item.slot} −${p.pct}%`)
-                .join(', ');
-            const tip = `Штраф к основному стату: −${eff.pct}% (${list})`;
-            return `<span class="hp-gear-pill bad" title="${Utils.escapeHtml(tip)}">⚠</span>`;
-        },
-
         /* ---------------------------------------------------------- */
         /* 11.6.2d: динамические цены ресурсов (медиана аукциона)      */
         /* ---------------------------------------------------------- */

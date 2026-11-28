@@ -377,30 +377,6 @@
             Utils.copyText(text).then(ok => (ok ? done() : fail()), fail);
         },
 
-        /**
-         * Вставка подсказки в поле команды похода.
-         *
-         * v11.6.2b.1: логика (нативный сеттер value + input/change, обход
-         * запрета вставки quest.js) вынесена в общий хелпер core/utils.js —
-         * он же нужен кнопке «❤» в модуле пати. Автоотправки нет: игрок жмёт
-         * Enter сам.
-         *
-         * v11.7.1: кнопка «Вставить» из уведомления убрана (остался только
-         * клик по слову = копирование), поэтому метод пока НЕ вызывается из
-         * UI. Оставлен для консольной отладки и возможного возврата кнопки —
-         * удаление согласовывать с владельцем проекта.
-         *
-         * @returns {boolean} true — текст оказался в поле ввода
-         */
-        _insert(text) {
-            if (typeof Utils === 'undefined' || typeof Utils.insertToQuestChat !== 'function') return false;
-            const inserted = Utils.insertToQuestChat(text);
-            if (inserted && typeof UI !== 'undefined' && UI.showToast) {
-                UI.showToast(`Вставлено: ${text} — Enter, чтобы отправить`);
-            }
-            return inserted;
-        },
-
         _render(res) {
             if (!this._el) return;
             if (!res || res.action === 'IDLE') {

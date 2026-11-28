@@ -1251,8 +1251,6 @@
             border-radius: 8px; display: flex; gap: 12px; align-items: center; pointer-events: auto; font: bold 14px Arial;
             box-shadow: 0 4px 12px rgba(0,0,0,0.5);
         }
-        .lg-combat-btn { background: #ffcf6a; color: #000; border: none; padding: 6px 12px; border-radius: 6px; font-weight: bold; cursor: pointer; transition: transform 0.1s; }
-        .lg-combat-btn:active { transform: scale(0.95); }
         /* v11.6.3: заметка о дебаффе отряда (v.wk) — не блокирует ввод. */
         .lg-combat-note {
             background: rgba(60, 48, 18, 0.95); border: 2px solid #ffcf6a; color: #ffe6a8;
@@ -1383,26 +1381,13 @@
             overflow-y: auto !important;
             overflow-x: hidden !important;
         }
-        .hp-arena-wrap { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
-        .hp-arena-loading,
-        .hp-arena-empty {
-            display: flex; align-items: center; gap: 12px; justify-content: center;
-            padding: 18px; color: #9c8fa8; font-size: 13px;
-        }
-        .hp-arena-empty { color: #ffb3a0; }
         /* ── Шапка: баланс жетонов + недельный прогресс ── */
-        .hp-arena-header {
-            display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-            background: #1e1724; border: 1px solid #3d2f44; border-radius: 8px; padding: 10px 14px;
-        }
         .hp-token-badge {
             display: inline-flex; align-items: center; gap: 8px;
             background: rgba(202, 165, 92, 0.12); border: 1px solid rgba(202, 165, 92, 0.45);
             border-radius: 999px; padding: 4px 14px; color: #d8c9a8; font-size: 12px; white-space: nowrap;
         }
         .hp-token-badge b { color: #ffcf6a; font-size: 18px; font-variant-numeric: tabular-nums; }
-        .hp-arena-week { display: flex; flex-direction: column; gap: 4px; flex: 1 1 180px; min-width: 160px; }
-        .hp-arena-week small { font-size: 11px; color: #9c8fa8; }
         .hp-week-bar {
             display: block; height: 8px; border-radius: 999px; overflow: hidden;
             background: #2a2030; border: 1px solid #44374a;
@@ -1412,8 +1397,6 @@
             background: linear-gradient(90deg, #caa55c, #ffcf4a);
             box-shadow: 0 0 8px rgba(255, 207, 74, 0.45);
         }
-        .hp-arena-spent { font-size: 12px; color: #9c8fa8; white-space: nowrap; }
-        .hp-arena-spent b { color: #ffcf6a; }
         /* 11.6.5c.7: селектор класса на вкладке «Арена». */
         .arena-class-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
         .arena-class-btn {
@@ -1429,19 +1412,6 @@
         }
         .arena-class-btn:disabled { opacity: 0.45; cursor: not-allowed; }
         /* ── Ветки класса ── */
-        .hp-arena-branches { display: flex; gap: 10px; flex-wrap: wrap; }
-        .hp-arena-branch-card {
-            display: flex; align-items: center; gap: 10px; flex: 1 1 240px; min-width: 220px;
-            background: #1e1724; border: 1px solid #3d2f44; border-radius: 8px; padding: 8px 12px;
-            color: #e8dfd0; font: inherit; text-align: left; cursor: pointer;
-            transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
-        }
-        .hp-arena-branch-card:hover:not(:disabled) { border-color: #caa55c; background: #251d2d; }
-        .hp-arena-branch-card.active {
-            border-color: #caa55c; background: rgba(202, 165, 92, 0.12);
-            box-shadow: 0 0 10px rgba(202, 165, 92, 0.25);
-        }
-        .hp-arena-branch-card:disabled { opacity: 0.55; cursor: default; }
         .hp-branch-ic { flex: none; font-size: 22px; line-height: 1; }
         .hp-branch-lines { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
         .hp-branch-line {
@@ -1459,19 +1429,6 @@
         /* ── Два слота: способность (ab) и ульта (ult) ── */
         /* stretch + height:100% + flex:1 у строк выравнивают карточки по
            высоте: подвал «Вложено X из Y» прижимается к низу обеих. */
-        .hp-arena-slots { display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch; }
-        .hp-arena-card {
-            display: flex; flex-direction: column; gap: 8px;
-            flex: 1 1 340px; min-width: 300px;
-            height: 100%;
-            background: #1e1724; border: 1px solid #3d2f44; border-radius: 8px; padding: 10px 12px;
-        }
-        .hp-arena-card.ult { border-color: rgba(176, 107, 255, 0.45); }
-        .hp-arena-card-head { display: flex; align-items: center; gap: 10px; }
-        .hp-arena-card-ic { flex: none; font-size: 20px; line-height: 1; }
-        .hp-arena-card-title { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-        .hp-arena-card-title b { color: #f7eadf; font-size: 14px; }
-        .hp-arena-card-title small { color: #9c8fa8; font-size: 11px; }
         .hp-slot-text { margin: 0; font-size: 11px; color: #9c8fa8; line-height: 1.45; }
         /* 11.6.5c.4: бонусы способности (s.lines из /api/abtokens) — чипы
            под описанием: «Урон: 140%», «Кровотечение: 25%» и т.п. */
@@ -1518,7 +1475,6 @@
         .hp-ab-btn.minus:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
         .hp-ab-desc { grid-column: 1 / -1; font-size: 10px; color: #7f7389; line-height: 1.4; }
         /* ── Панель действий ── */
-        .hp-arena-sim-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         /* 11.6.5c.2: сводка плана — кошелёк, стоимость плана, дефицит.
            Дефицит ничего не блокирует: это подсказка «сколько фармить». */
         .arena-plan-summary {
@@ -1934,47 +1890,6 @@
             display: flex; flex-wrap: wrap; gap: 4px 14px;
             margin-bottom: 3px; font-size: 11px; color: #ccc;
         }
-
-        /* 11.6.6c: палитра компактных бейджей участников (уровень, класс,
-           роль, онлайн). v11.7: игра нативно показывает уровни, классы, силу
-           и онлайн согильдейцев, поэтому окно гильдий аддон больше не
-           размечает — правила оставлены как общая палитра для бейджей. */
-        .lgu-guild-badges {
-            display: inline-flex; flex-wrap: wrap; align-items: center;
-            gap: 4px; margin-left: 6px; vertical-align: middle;
-            font-size: 11px; line-height: 1.2; font-weight: normal;
-        }
-        .lgu-gst {
-            display: inline-flex; align-items: center; gap: 3px;
-            padding: 1px 6px; border-radius: 9px; white-space: nowrap;
-            border: 1px solid #3d2f44; background: #201826; color: #cfc6d6;
-            cursor: help;
-        }
-        .lgu-gst.on { border-color: #3d7a4a; background: #17301f; color: #8ff2a0; }
-        .lgu-gst.on.mine { border-color: #4a6f8f; background: #16242e; color: #9fd6ff; }
-        .lgu-gst.time { border-color: #4a4437; background: #241f16; color: #ffcf6a; }
-        .lgu-gst.friend { border-color: #6b4a7a; background: #2a1f33; color: #e5b3ff; }
-        .lgu-gst.warn { border-color: #7a3d3d; background: #2e1717; color: #ffb3a0; }
-        .lgu-gst.off { border-color: #3d3d44; background: #1b1b20; color: #8a8a92; }
-
-        /* 11.6.6c.1: уровень и класс героя. Классы .lgu-cls-* повторяют
-           палитру игры (CLASS_META в reference/LegionFrontSRC/lib/game-data.js). */
-        .lgu-gbadge {
-            display: inline-flex; align-items: center; gap: 3px;
-            padding: 1px 6px; border-radius: 9px; white-space: nowrap;
-            border: 1px solid #3d2f44; background: #201826; color: #cfc6d6;
-            font-weight: bold; cursor: help;
-        }
-        .lgu-glvl { border-color: #5a5142; background: #241f18; color: #ffcf6a; }
-        .lgu-gcls { border-color: #4a5f7a; background: #17222e; color: #9fd6ff; }
-        .lgu-cls-legionary { border-color: #a3122a; background: #2a1216; color: #ff9aa2; }
-        .lgu-cls-archer { border-color: #2f7a3a; background: #142318; color: #9fe3a2; }
-        .lgu-cls-rogue { border-color: #4a4a6a; background: #1b1b24; color: #c9c9e0; }
-        .lgu-cls-mage { border-color: #5b3aa8; background: #1e1730; color: #c3a4ff; }
-        .lgu-cls-necromancer { border-color: #2f5a4a; background: #14231e; color: #8fe3c4; }
-        .lgu-cls-priest { border-color: #9a6a1a; background: #2a2212; color: #ffd88a; }
-        .lgu-cls-paladin { border-color: #8a7a2a; background: #262212; color: #ffe9a0; }
-        .lgu-cls-recruit { border-color: #3d3d44; background: #1b1b20; color: #b9b9c2; }
 
         /* «Арена» (modules/arena.js): бейдж шанса победы, плашка
            согильдейцев и подсветка слотов. Палитра — нативная светлая

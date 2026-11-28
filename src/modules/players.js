@@ -8,35 +8,6 @@ const Players = {
         _lastAuctionScan: 0,
         _lastMineStateScan: 0,
         currentDMPeer: null,
-        // Непрочитанные ЛС: { 'ник': количество }
-        unreadDMs: {},
-
-        getUnreadDM(nick) {
-            if (!nick) return 0;
-            return this.unreadDMs[String(nick).trim().toLowerCase()] || 0;
-        },
-
-        setUnreadDM(nick, count) {
-            if (!nick) return;
-            const key = String(nick).trim().toLowerCase();
-            const num = Math.max(0, Number(count) || 0);
-            if (num > 0) this.unreadDMs[key] = num;
-            else delete this.unreadDMs[key];
-        },
-
-        addUnreadDM(nick) {
-            if (!nick) return 0;
-            const key = String(nick).trim().toLowerCase();
-            this.unreadDMs[key] = (this.unreadDMs[key] || 0) + 1;
-            return this.unreadDMs[key];
-        },
-
-        clearUnreadDM(nick) {
-            if (!nick) return;
-            const key = String(nick).trim().toLowerCase();
-            if (!(key in this.unreadDMs)) return;
-            delete this.unreadDMs[key];
-        },
 
         init() {
             (document.getElementById(DOM_IDS.btnPlayers) || document.getElementById('btn-players'))?.addEventListener('click', () => this.open());
@@ -402,46 +373,6 @@ const Players = {
             }
         },
 
-        handleIncomingDM(author, text, to = null, ts = null) {
-            if (!text) return;
-            const myNick = this.getMyNick();
-            const isSelf = (myNick && author && author.toLowerCase() === myNick.toLowerCase()) || author === 'Я';
-
-            let peerNick = isSelf ? (to || '') : author;
-            if (!peerNick) return;
-
-            const fromNick = author || (isSelf ? myNick : peerNick);
-            const toNick = to || (isSelf ? peerNick : myNick);
-            const timeStr = new Date(ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-            const saved = this.saveDMMessage(peerNick, {
-                from: fromNick,
-                to: toNick,
-                text,
-                time: timeStr,
-                ts: ts || Date.now()
-            });
-
-            if (this.currentDMPeer && this.currentDMPeer.toLowerCase() === peerNick.toLowerCase()) {
-                // Диалог открыт — сообщение сразу прочитано
-                this.clearUnreadDM(peerNick);
-                this.renderDMMessages(peerNick);
-            } else if (!isSelf && saved) {
-                // Счётчик непрочитанных + кликабельный тост: открываем окно
-                // «Разведка» сразу на диалоге с этим игроком. v11.7.0: раньше
-                // тост дёргал Chat.openDM() из удалённой подсистемы чата.
-                this.addUnreadDM(peerNick);
-                UI.showToast(
-                    `✉️ ЛС от ${peerNick}: ${text.length > 25 ? text.slice(0, 25) + '...' : text}`,
-                    false,
-                    async () => {
-                        await this.open();
-                        this.openDossier(peerNick, 'players', true);
-                    }
-                );
-            }
-        },
-
         renderDMMessages(nick) {
             const historyBox = document.getElementById('friend-dm-history');
             if (!historyBox) return;
@@ -588,9 +519,6 @@ const Players = {
             const listEl = document.getElementById('players-view-list');
             const dossierEl = document.getElementById('players-view-dossier');
             if (!listEl || !dossierEl) return;
-
-            // Открыли диалог — непрочитанные ЛС от этого игрока обнуляем
-            if (forceDM) this.clearUnreadDM(nick);
 
             listEl.style.display = 'none';
             dossierEl.style.display = 'flex';

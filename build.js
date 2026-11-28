@@ -10,6 +10,7 @@
  *
  * Использование:
  *   node build.js               -> собрать dist/LegionUltimate.user.js
+ *   node build.js --check       -> собрать в памяти и проверить синтаксис (без записи)
  *   node build.js --ultimate    -> то же самое (флаг оставлен для совместимости)
  *   node build.js --all         -> то же самое (флаг оставлен для совместимости)
  *   node build.js --help        -> справка
@@ -85,22 +86,6 @@ const MODULES = [
     'modules/guild-summary.js'
 ];
 
-/**
- * Заглушка Miner для main.js: модуль авто-копания удалён, но точка входа
- * всё ещё обращается к Miner.init()/stopMining()/abortController.
- * Заглушка повторяет публичный контракт и убирает из меню кнопку
- * «Умная Шахта»; кода авто-копания и хуков шахты здесь нет.
- */
-const MINER_STUB = [
-    '    const Miner = {',
-    '        abortController: null,',
-    '        init() {',
-    '            document.getElementById(DOM_IDS.btnAutoMine)?.remove();',
-    '        },',
-    '        stopMining() {}',
-    '    };'
-].join('\n');
-
 function readSource(relPath) {
     const absPath = path.join(SRC_DIR, relPath);
     if (!fs.existsSync(absPath)) {
@@ -130,18 +115,15 @@ function assemble() {
         chunks.push(banner(relPath), readSource(relPath), '');
     }
 
-    // 4. Заглушка Miner: main.js вызывает его методы при загрузке и остановке.
-    chunks.push(banner('modules/miner.js', '(заглушка)'), MINER_STUB, '');
-
-    // 5. Игровые модули. readSource() падает, если файла нет.
+    // 4. Игровые модули. readSource() падает, если файла нет.
     for (const relPath of MODULES) {
         chunks.push(banner(relPath), readSource(relPath), '');
     }
 
-    // 6. Точка входа.
+    // 5. Точка входа.
     chunks.push(banner(MAIN_FILE), readSource(MAIN_FILE), '');
 
-    // 7. Закрытие обёртки.
+    // 6. Закрытие обёртки.
     chunks.push('})();', '');
 
     return chunks.join('\n');
@@ -156,17 +138,24 @@ function validateSyntax(code, filename) {
     }
 }
 
-function build() {
+function build(checkOnly = false) {
     const filename = `dist/${OUTPUT_FILE}`;
     const code = assemble();
 
     validateSyntax(code, filename);
 
+    const lineCount = code.split('\n').length - 1; // без учёта завершающего перевода строки
+    const byteCount = Buffer.byteLength(code, 'utf8');
+
+    if (checkOnly) {
+        // Dry-run: бандл собран и скомпилирован в памяти, dist не трогаем.
+        console.log(`  ✓ ${filename} — синтаксис OK (${lineCount} строк, ${byteCount} байт, без записи)`);
+        return;
+    }
+
     fs.mkdirSync(DIST_DIR, { recursive: true });
     fs.writeFileSync(path.join(DIST_DIR, OUTPUT_FILE), code, 'utf8');
 
-    const lineCount = code.split('\n').length - 1; // без учёта завершающего перевода строки
-    const byteCount = Buffer.byteLength(code, 'utf8');
     console.log(`  ✓ ${filename} — ${lineCount} строк, ${byteCount} байт`);
 }
 
@@ -175,6 +164,7 @@ function usage() {
         'Сборка Legion Ultimate Assistant (склейка src/ -> dist/).',
         '',
         '  node build.js               собрать dist/LegionUltimate.user.js',
+        '  node build.js --check       собрать в памяти и проверить синтаксис (без записи)',
         '  node build.js --ultimate    то же самое (флаг для совместимости)',
         '  node build.js --all         то же самое (флаг для совместимости)',
         '  node build.js --help        эта справка'
@@ -183,7 +173,7 @@ function usage() {
 
 function main() {
     const args = process.argv.slice(2).filter(arg => arg !== '--');
-    const known = ['--all', '--ultimate', '--help', '-h'];
+    const known = ['--all', '--ultimate', '--check', '--help', '-h'];
     const unknown = args.filter(arg => !known.includes(arg));
 
     if (unknown.length) {
@@ -198,8 +188,8 @@ function main() {
         return;
     }
 
-    console.log('Сборка LegionUltimate');
-    build();
+    console.log(args.includes('--check') ? 'Проверка LegionUltimate (dry-run)' : 'Сборка LegionUltimate');
+    build(args.includes('--check'));
     console.log('Готово.');
 }
 
