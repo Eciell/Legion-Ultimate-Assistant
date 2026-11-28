@@ -28,6 +28,11 @@ const UI = {
 
         _navRetries: 0,
 
+        // v11.7.2.1: обработчик document pointerdown из setupFab(). Храним
+        // ссылку, чтобы shutdown()/повторный setupFab() могли его снять:
+        // анонимный колбэк иначе оставался на документе навсегда.
+        _fabPointerDownHandler: null,
+
         // ПАТЧ 11.6.5h.1: дубль состояния тумблера «Кнопка аддона в нижнем
         // меню игры». Нужен, если localStorage недоступен/заблокирован —
         // тогда выбор живёт в памяти до перезагрузки страницы.
@@ -744,11 +749,18 @@ const UI = {
             });
 
             // Закрытие меню при клике снаружи
-            document.addEventListener('pointerdown', (e) => {
+            // v11.7.2.1: повторный setupFab() не должен плодить обработчики —
+            // снимаем предыдущий перед установкой нового.
+            if (this._fabPointerDownHandler) {
+                document.removeEventListener('pointerdown', this._fabPointerDownHandler);
+                this._fabPointerDownHandler = null;
+            }
+            this._fabPointerDownHandler = (e) => {
                 if (!wrap.contains(e.target)) {
                     UI.closeFabMenu();
                 }
-            });
+            };
+            document.addEventListener('pointerdown', this._fabPointerDownHandler);
 
             // Закрытие меню при клике по любому пункту (кроме чекбокса)
             menu.querySelectorAll('.fab-menu-item').forEach(item => {
@@ -772,5 +784,48 @@ const UI = {
                     if (e.key === 'Enter' || e.key === ' ') toggleSection(e);
                 });
             });
+        },
+
+
+        /**
+         * v11.7.2.1: полная очистка глобальных ресурсов UI при shutdown().
+         *
+         * Снимает всё, что UI вешает на document/window и держит в таймерах:
+         *   • pointerdown «клик снаружи» из setupFab();
+         *   • тост #lg-global-toast вместе с его таймером и click-обработчиком;
+         *   • HUD-интервал профиля, отложенный повтор навигации и observer.
+         * DOM-узлы аддона (модалки, FAB, HUD) удаляет main.js.
+         */
+        destroy() {
+            if (this._fabPointerDownHandler) {
+                try { document.removeEventListener('pointerdown', this._fabPointerDownHandler); } catch (e) {}
+                this._fabPointerDownHandler = null;
+            }
+
+            if (this._toastTimer) {
+                clearTimeout(this._toastTimer);
+                this._toastTimer = null;
+            }
+            const toast = document.getElementById('lg-global-toast');
+            if (toast) {
+                if (this._toastClickHandler) {
+                    try { toast.removeEventListener('click', this._toastClickHandler); } catch (e) {}
+                }
+                try { toast.remove(); } catch (e) {}
+            }
+            this._toastClickHandler = null;
+
+            if (this._hudTimer) {
+                clearInterval(this._hudTimer);
+                this._hudTimer = null;
+            }
+            if (this._navRetryTimer) {
+                clearTimeout(this._navRetryTimer);
+                this._navRetryTimer = null;
+            }
+            if (this._navObserver) {
+                try { this._navObserver.disconnect(); } catch (e) {}
+                this._navObserver = null;
+            }
         }
     };

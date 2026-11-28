@@ -28,6 +28,13 @@
         try { LG_ROOT.__LEGION__.shutdown?.(); } catch (e) {}
     }
 
+    // v11.7.2.1: ресурсы boot(), которые shutdown() обязан освободить.
+    // Живут в замыкании IIFE, поэтому каждый новый запуск скрипта получает
+    // свои ссылки, а старый инстанс снимает ровно то, что поставил сам.
+    let injectedStyleEl = null;   // глобальный <style> со STYLES
+    let onEscapeKeydown = null;   // document keydown -> UI.closeModals()
+    let updateCheckTimer = null;  // отложенный checkAddonUpdate()
+
     // ============================================================
     // 5.4. Проверка обновлений аддона
     //
@@ -115,8 +122,13 @@
         }
 
         const style = document.createElement('style');
+        // v11.7.2.1: id нужен, чтобы shutdown() мог убрать именно свою
+        // простыню. Без него повторная инъекция скрипта оставляла в <head>
+        // вторую копию STYLES (и так далее с каждым перезапуском).
+        style.id = `${RAND_ID}-styles`;
         style.textContent = STYLES;
         document.head.appendChild(style);
+        injectedStyleEl = style;
 
         // ПАТЧ 11.7.2: монтирование FAB строго идемпотентно. Перед
         // созданием убираем обёртки прошлых запусков (второй экземпляр
@@ -245,9 +257,16 @@
 
         // 🔔 Проверка обновлений: через 8 с после старта, чтобы не мешать
         // загрузке страницы и первому рендеру аддона.
-        setTimeout(checkAddonUpdate, 8000);
+        // v11.7.2.1: id таймера храним — shutdown() не должен оставлять
+        // отложенный запрос к серверу от уже выключенного инстанса.
+        if (updateCheckTimer) clearTimeout(updateCheckTimer);
+        updateCheckTimer = setTimeout(checkAddonUpdate, 8000);
 
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') UI.closeModals(); });
+        // v11.7.2.1: ссылку на обработчик держим в замыкании, иначе снять
+        // его в shutdown() невозможно (анонимная функция теряется).
+        if (onEscapeKeydown) document.removeEventListener('keydown', onEscapeKeydown);
+        onEscapeKeydown = (e) => { if (e.key === 'Escape') UI.closeModals(); };
+        document.addEventListener('keydown', onEscapeKeydown);
 
         // 5.2. Экспорт API для отладки и single-instance guard
         const legionApi = {
@@ -268,6 +287,20 @@
             RAND_ID,
             _booted: true,
             shutdown: () => {
+                // v11.7.2.1: снимаем отложенную проверку обновлений и
+                // Escape-обработчик, иначе после выключения инстанса они
+                // продолжали бы работать (запрос к серверу / закрытие модалок).
+                if (updateCheckTimer) {
+                    clearTimeout(updateCheckTimer);
+                    updateCheckTimer = null;
+                }
+                if (onEscapeKeydown) {
+                    document.removeEventListener('keydown', onEscapeKeydown);
+                    onEscapeKeydown = null;
+                }
+                // v11.7.2.1: единая очистка UI — pointerdown-слушатель FAB,
+                // тост с его таймером, HUD-интервал, nav-наблюдатель и повтор.
+                try { UI.destroy(); } catch (e) {}
                 if (UI._hudTimer) {
                     clearInterval(UI._hudTimer);
                     UI._hudTimer = null;
@@ -322,6 +355,12 @@
                 // запросы после перезапуска скрипта.
                 try { PocketCity.destroy?.(); } catch (e) {}
                 document.querySelectorAll('.' + DOM_IDS.customModal + ', .sim-card, .float-btns, .' + DOM_IDS.fabWrap + ', #' + DOM_IDS.playerHud + ', .custom-modal, .legion-fab-wrap, [id$="-fab-wrap"], [class*="-fab-wrap"], #legion-player-hud, #lg-pocket-city-widget').forEach(el => el.remove());
+                // v11.7.2.1: убираем глобальную простыню STYLES. Ссылку
+                // держим в замыкании, поэтому чужие <style> не задеваем.
+                if (injectedStyleEl) {
+                    try { injectedStyleEl.remove(); } catch (e) {}
+                    injectedStyleEl = null;
+                }
                 legionApi._booted = false;
             }
         };

@@ -1,4 +1,4 @@
-# Legion: Ultimate Assistant (v11.7.1.1)
+# Legion: Ultimate Assistant (v11.7.2.1)
 
 QoL-аддон (UserScript) для браузерной игры **Legion** (legiongame.gg). 
 Добавляет удобный интерфейс, помощников и групповые инструменты, не нарушая баланс игры.

@@ -4982,6 +4982,11 @@ const UI = {
 
         _navRetries: 0,
 
+        // v11.7.2.1: обработчик document pointerdown из setupFab(). Храним
+        // ссылку, чтобы shutdown()/повторный setupFab() могли его снять:
+        // анонимный колбэк иначе оставался на документе навсегда.
+        _fabPointerDownHandler: null,
+
         // ПАТЧ 11.6.5h.1: дубль состояния тумблера «Кнопка аддона в нижнем
         // меню игры». Нужен, если localStorage недоступен/заблокирован —
         // тогда выбор живёт в памяти до перезагрузки страницы.
@@ -5698,11 +5703,18 @@ const UI = {
             });
 
             // Закрытие меню при клике снаружи
-            document.addEventListener('pointerdown', (e) => {
+            // v11.7.2.1: повторный setupFab() не должен плодить обработчики —
+            // снимаем предыдущий перед установкой нового.
+            if (this._fabPointerDownHandler) {
+                document.removeEventListener('pointerdown', this._fabPointerDownHandler);
+                this._fabPointerDownHandler = null;
+            }
+            this._fabPointerDownHandler = (e) => {
                 if (!wrap.contains(e.target)) {
                     UI.closeFabMenu();
                 }
-            });
+            };
+            document.addEventListener('pointerdown', this._fabPointerDownHandler);
 
             // Закрытие меню при клике по любому пункту (кроме чекбокса)
             menu.querySelectorAll('.fab-menu-item').forEach(item => {
@@ -5726,6 +5738,49 @@ const UI = {
                     if (e.key === 'Enter' || e.key === ' ') toggleSection(e);
                 });
             });
+        },
+
+
+        /**
+         * v11.7.2.1: полная очистка глобальных ресурсов UI при shutdown().
+         *
+         * Снимает всё, что UI вешает на document/window и держит в таймерах:
+         *   • pointerdown «клик снаружи» из setupFab();
+         *   • тост #lg-global-toast вместе с его таймером и click-обработчиком;
+         *   • HUD-интервал профиля, отложенный повтор навигации и observer.
+         * DOM-узлы аддона (модалки, FAB, HUD) удаляет main.js.
+         */
+        destroy() {
+            if (this._fabPointerDownHandler) {
+                try { document.removeEventListener('pointerdown', this._fabPointerDownHandler); } catch (e) {}
+                this._fabPointerDownHandler = null;
+            }
+
+            if (this._toastTimer) {
+                clearTimeout(this._toastTimer);
+                this._toastTimer = null;
+            }
+            const toast = document.getElementById('lg-global-toast');
+            if (toast) {
+                if (this._toastClickHandler) {
+                    try { toast.removeEventListener('click', this._toastClickHandler); } catch (e) {}
+                }
+                try { toast.remove(); } catch (e) {}
+            }
+            this._toastClickHandler = null;
+
+            if (this._hudTimer) {
+                clearInterval(this._hudTimer);
+                this._hudTimer = null;
+            }
+            if (this._navRetryTimer) {
+                clearTimeout(this._navRetryTimer);
+                this._navRetryTimer = null;
+            }
+            if (this._navObserver) {
+                try { this._navObserver.disconnect(); } catch (e) {}
+                this._navObserver = null;
+            }
         }
     };
 
@@ -21375,6 +21430,13 @@ Object.assign(Party, {
         try { LG_ROOT.__LEGION__.shutdown?.(); } catch (e) {}
     }
 
+    // v11.7.2.1: ресурсы boot(), которые shutdown() обязан освободить.
+    // Живут в замыкании IIFE, поэтому каждый новый запуск скрипта получает
+    // свои ссылки, а старый инстанс снимает ровно то, что поставил сам.
+    let injectedStyleEl = null;   // глобальный <style> со STYLES
+    let onEscapeKeydown = null;   // document keydown -> UI.closeModals()
+    let updateCheckTimer = null;  // отложенный checkAddonUpdate()
+
     // ============================================================
     // 5.4. Проверка обновлений аддона
     //
@@ -21462,8 +21524,13 @@ Object.assign(Party, {
         }
 
         const style = document.createElement('style');
+        // v11.7.2.1: id нужен, чтобы shutdown() мог убрать именно свою
+        // простыню. Без него повторная инъекция скрипта оставляла в <head>
+        // вторую копию STYLES (и так далее с каждым перезапуском).
+        style.id = `${RAND_ID}-styles`;
         style.textContent = STYLES;
         document.head.appendChild(style);
+        injectedStyleEl = style;
 
         // ПАТЧ 11.7.2: монтирование FAB строго идемпотентно. Перед
         // созданием убираем обёртки прошлых запусков (второй экземпляр
@@ -21592,9 +21659,16 @@ Object.assign(Party, {
 
         // 🔔 Проверка обновлений: через 8 с после старта, чтобы не мешать
         // загрузке страницы и первому рендеру аддона.
-        setTimeout(checkAddonUpdate, 8000);
+        // v11.7.2.1: id таймера храним — shutdown() не должен оставлять
+        // отложенный запрос к серверу от уже выключенного инстанса.
+        if (updateCheckTimer) clearTimeout(updateCheckTimer);
+        updateCheckTimer = setTimeout(checkAddonUpdate, 8000);
 
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') UI.closeModals(); });
+        // v11.7.2.1: ссылку на обработчик держим в замыкании, иначе снять
+        // его в shutdown() невозможно (анонимная функция теряется).
+        if (onEscapeKeydown) document.removeEventListener('keydown', onEscapeKeydown);
+        onEscapeKeydown = (e) => { if (e.key === 'Escape') UI.closeModals(); };
+        document.addEventListener('keydown', onEscapeKeydown);
 
         // 5.2. Экспорт API для отладки и single-instance guard
         const legionApi = {
@@ -21615,6 +21689,20 @@ Object.assign(Party, {
             RAND_ID,
             _booted: true,
             shutdown: () => {
+                // v11.7.2.1: снимаем отложенную проверку обновлений и
+                // Escape-обработчик, иначе после выключения инстанса они
+                // продолжали бы работать (запрос к серверу / закрытие модалок).
+                if (updateCheckTimer) {
+                    clearTimeout(updateCheckTimer);
+                    updateCheckTimer = null;
+                }
+                if (onEscapeKeydown) {
+                    document.removeEventListener('keydown', onEscapeKeydown);
+                    onEscapeKeydown = null;
+                }
+                // v11.7.2.1: единая очистка UI — pointerdown-слушатель FAB,
+                // тост с его таймером, HUD-интервал, nav-наблюдатель и повтор.
+                try { UI.destroy(); } catch (e) {}
                 if (UI._hudTimer) {
                     clearInterval(UI._hudTimer);
                     UI._hudTimer = null;
@@ -21669,6 +21757,12 @@ Object.assign(Party, {
                 // запросы после перезапуска скрипта.
                 try { PocketCity.destroy?.(); } catch (e) {}
                 document.querySelectorAll('.' + DOM_IDS.customModal + ', .sim-card, .float-btns, .' + DOM_IDS.fabWrap + ', #' + DOM_IDS.playerHud + ', .custom-modal, .legion-fab-wrap, [id$="-fab-wrap"], [class*="-fab-wrap"], #legion-player-hud, #lg-pocket-city-widget').forEach(el => el.remove());
+                // v11.7.2.1: убираем глобальную простыню STYLES. Ссылку
+                // держим в замыкании, поэтому чужие <style> не задеваем.
+                if (injectedStyleEl) {
+                    try { injectedStyleEl.remove(); } catch (e) {}
+                    injectedStyleEl = null;
+                }
                 legionApi._booted = false;
             }
         };
