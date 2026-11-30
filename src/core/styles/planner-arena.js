@@ -587,21 +587,34 @@
         .lgu-arena-card-badge .lgu-win-chance { margin: 0; }
         .lgu-arena-card-badge .lgu-guild-foe-warn { margin-left: 0; }
 
-        /* Подсветка согильдейца на мини-сцене карточки (.av-mh.av-pN) и на
-           поле боя (.av-hero.av-foe). Класс ставится только на контейнер:
+        /* Подсветка согильдейца на мини-сцене карточки (.av-mh.av-pN),
+           на поле боя (.av-hero.av-foe), в своём отряде на главном экране
+           (.av-mine .av-mh), в модалке состава обороны (.av-sqg .av-hero)
+           и в legacy-клиенте (.ar-sw-h). Класс ставится только на контейнер:
            textContent, отступы и --fs внутри .av-nm не трогаем — иначе
            сломается нативный подбор размера шрифта ника (nm() в arena2.js). */
-        .av-mh.lgu-ally-slot .av-nm {
+        .av-mh.lgu-ally-slot .av-nm,
+        .av-sqg .av-hero.lgu-ally-slot .av-nm {
             background: rgba(34, 98, 26, .92) !important;
             box-shadow: 0 0 0 1.5px #86efac;
         }
-        .av-mh.lgu-ally-slot .av-nm span { color: #bbf7d0 !important; }
-        .av-mh.lgu-ally-slot .av-f, .av-hero.av-foe.lgu-ally-slot .av-f {
+        .av-mh.lgu-ally-slot .av-nm span,
+        .av-sqg .av-hero.lgu-ally-slot .av-nm span { color: #bbf7d0 !important; }
+        .av-mh.lgu-ally-slot .av-f, .av-hero.av-foe.lgu-ally-slot .av-f,
+        .av-mineScene .av-mh.lgu-ally-slot .av-f,
+        .av-sqg .av-hero.lgu-ally-slot .av-f {
             filter: drop-shadow(0 0 5px rgba(74, 222, 128, .9));
         }
         .av-hero.av-foe.lgu-ally-slot .av-nm {
             background: rgba(34, 98, 26, .92) !important;
             box-shadow: 0 0 0 1.5px #86efac;
+        }
+        /* Legacy-арена: подпись слота .ar-sw-lb в клине своего отряда. */
+        .ar-sw-h.lgu-ally-slot .ar-sw-lb {
+            background: rgba(34, 98, 26, .92) !important;
+            color: #bbf7d0 !important;
+            box-shadow: 0 0 0 1.5px #86efac;
+            border-radius: 4px;
         }
 
         /* v11.7: тултип снаряжения соперника (modules/arena.js).

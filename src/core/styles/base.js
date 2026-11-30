@@ -84,6 +84,33 @@
             line-height: 1.35;
             color: #8a8090;
         }
+        /* v11.7.3: компактный select и ползунок для настроек мини-виджета
+           «Карманный Город» (ориентация и прозрачность). */
+        .lg-select {
+            background: #16121a;
+            border: 1px solid #4a3b55;
+            border-radius: 5px;
+            color: #ffcf6a;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: bold;
+            padding: 3px 5px;
+            cursor: pointer;
+        }
+        .lg-select:focus { outline: none; border-color: #caa55c; }
+        .lg-setting-value {
+            font-size: 11px;
+            font-weight: bold;
+            color: #ffcf6a;
+            font-variant-numeric: tabular-nums;
+        }
+        .lg-range {
+            width: 100%;
+            height: 16px;
+            margin: 0;
+            accent-color: #caa55c;
+            cursor: pointer;
+        }
         /* Рекордер хоткея: обычное состояние — золотая рамка, запись —
            красная пульсация. Кнопка «✕» сбрасывает бинд. */
         .lg-bind-wrap { display: flex; align-items: center; gap: 4px; flex: none; }

@@ -79,10 +79,13 @@
      * Наблюдатель и клики по нативным кнопкам .cm-dlg живут в
      * modules/pocket-city.js (PocketCity.startMonsterAutoSkip / init).
      *
-     * citymonGatherEnabled — уведомления о сборах гильдии на элитных монстров
-     * (по умолчанию false — выключено, включается пользователем вручную).
+     * pocketCityWidgetOrientation — ориентация закреплённого мини-виджета
+     * «Карманный Город»: 'vertical' (2×4, по умолчанию) или 'horizontal' (4×2).
+     * Читает modules/pocket-city.js при отрисовке виджета, меняется сразу и
+     * из шапки виджета (кнопка ↔/↕), и из настроек аддона.
      *
-     * citymonGatherSize — размер плашки уведомлений: 'S' / 'M' / 'L' (по умолчанию 'L').
+     * pocketCityWidgetOpacity — прозрачность того же виджета, строка от '0.4'
+     * до '1' (по умолчанию '1'). При наведении CSS поднимает её до 1.
      *
      * addonHighlight — подсветка ников пользователей аддона в нативном чате
      * (modules/addon-presence.js). Ключ localStorage намеренно совпадает с
@@ -96,8 +99,6 @@
      */
     const DEFAULT_SETTINGS = Object.freeze({
         autoSkipMonsters: false,
-        citymonGatherEnabled: false,
-        citymonGatherSize: 'L',
         addonHighlight: true,
         // v11.7.2.1: булевы переключатели, которые раньше читались напрямую
         // из localStorage. Ключи сохранены прежними — выбор пользователей
@@ -107,17 +108,21 @@
         nativeFab: true,
         auctionSound: true,
         pocketCityPinned: false,
+        // v11.7.3: ориентация и прозрачность закреплённого мини-виджета
+        // «Карманный Город». Обе настройки применяются к живому виджету.
+        pocketCityWidgetOrientation: 'vertical',
+        pocketCityWidgetOpacity: '1',
     });
     const SETTINGS_KEYS = Object.freeze({
         autoSkipMonsters: 'LEGION_AUTO_SKIP_MONSTERS',
-        citymonGatherEnabled: 'LEGION_CITYMON_GATHER_ENABLED',
-        citymonGatherSize: 'LEGION_CITYMON_GATHER_SIZE',
         addonHighlight: 'LEGION_ADDON_HIGHLIGHT',
         updateNotify: 'LEGION_UPDATE_NOTIFY',
         combatAssist: 'LEGION_COMBAT_ASSIST',
         nativeFab: 'LEGION_NATIVE_FAB',
         auctionSound: 'LEGION_AUC_SOUND',
         pocketCityPinned: 'LEGION_POCKET_CITY_PINNED',
+        pocketCityWidgetOrientation: 'LEGION_POCKET_CITY_ORIENTATION',
+        pocketCityWidgetOpacity: 'LEGION_POCKET_CITY_OPACITY',
     });
     const Settings = {
         // Есть ли такая настройка в реестре (защита от опечаток в имени).

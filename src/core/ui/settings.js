@@ -73,54 +73,54 @@ Object.assign(UI, {
                 });
             }
 
-            // 11.7.0: уведомления о сборах гильдии на элитных монстров
-            const citymonGatherChk = modal.querySelector('#modal-chk-citymon-gather');
-            if (citymonGatherChk) {
-                citymonGatherChk.checked = Settings.get('citymonGatherEnabled');
-                citymonGatherChk.addEventListener('change', (e) => {
-                    const isEnabled = !!e.target.checked;
-                    Settings.set('citymonGatherEnabled', isEnabled);
+            // v11.7.3: ориентация и прозрачность мини-виджета «Карманный Город».
+            // Оба контрола применяют значение сразу к живому виджету
+            // (PocketCity.setWidgetOrientation/setWidgetOpacity): перезагрузка
+            // страницы не нужна, а при закрытом виджете настройка просто
+            // сохраняется до следующего закрепа.
+            const pcOrientSel = modal.querySelector('#modal-sel-pc-widget-orient');
+            if (pcOrientSel) {
+                pcOrientSel.value = (typeof PocketCity !== 'undefined' && PocketCity.getWidgetOrientation)
+                    ? PocketCity.getWidgetOrientation()
+                    : (Settings.get('pocketCityWidgetOrientation') === 'horizontal' ? 'horizontal' : 'vertical');
+                pcOrientSel.addEventListener('change', (e) => {
+                    const value = e.target.value === 'horizontal' ? 'horizontal' : 'vertical';
                     try {
-                        if (typeof PocketCity !== 'undefined') {
-                            if (isEnabled) {
-                                PocketCity.startCityMonWatch();
-                                PocketCity.pollCityMonLobbies(true);
-                            } else {
-                                PocketCity.hideCityMonGather();
-                            }
+                        if (typeof PocketCity !== 'undefined' && PocketCity.setWidgetOrientation) {
+                            PocketCity.setWidgetOrientation(value);
+                        } else {
+                            Settings.set('pocketCityWidgetOrientation', value);
                         }
                     } catch (err) {
-                        dbg('[UI] сборы гильдии: сбой переключения', err);
+                        dbg('[UI] мини-виджет Города: сбой смены ориентации', err);
                     }
                 });
             }
 
-            // 11.7.0: размер плашки сбора (S / M / L)
-            const currentGatherSize = Settings.get('citymonGatherSize') || 'L';
-            const gatherSizeBtns = modal.querySelectorAll('.lg-cm-size-btn');
-            const updateActiveGatherSizeBtn = (val) => {
-                gatherSizeBtns.forEach(btn => {
-                    const active = (btn.dataset.size || '').toUpperCase() === (val || '').toUpperCase();
-                    btn.style.background = active ? '#ffcf6a' : '#2a2035';
-                    btn.style.color = active ? '#16121a' : '#bbb';
-                    btn.style.borderColor = active ? '#ffcf6a' : '#4a3b55';
-                });
-            };
-            updateActiveGatherSizeBtn(currentGatherSize);
-            gatherSizeBtns.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const newSize = (btn.dataset.size || 'L').toUpperCase();
-                    Settings.set('citymonGatherSize', newSize);
-                    updateActiveGatherSizeBtn(newSize);
+            const pcOpacityRange = modal.querySelector('#modal-range-pc-widget-opacity');
+            const pcOpacityVal = modal.querySelector('#modal-pc-widget-opacity-val');
+            if (pcOpacityRange) {
+                const currentOpacity = (typeof PocketCity !== 'undefined' && PocketCity.getWidgetOpacity)
+                    ? PocketCity.getWidgetOpacity()
+                    : (parseFloat(Settings.get('pocketCityWidgetOpacity')) || 1);
+                const pct = Math.round(Math.min(1, Math.max(0.4, currentOpacity)) * 100);
+                pcOpacityRange.value = String(pct);
+                if (pcOpacityVal) pcOpacityVal.textContent = `${pct}%`;
+
+                pcOpacityRange.addEventListener('input', (e) => {
+                    const value = Math.min(100, Math.max(40, Math.round(Number(e.target.value) || 100)));
+                    if (pcOpacityVal) pcOpacityVal.textContent = `${value}%`;
                     try {
-                        if (typeof PocketCity !== 'undefined' && typeof PocketCity.applyGatherSize === 'function') {
-                            PocketCity.applyGatherSize(newSize);
+                        if (typeof PocketCity !== 'undefined' && PocketCity.setWidgetOpacity) {
+                            PocketCity.setWidgetOpacity(value / 100);
+                        } else {
+                            Settings.set('pocketCityWidgetOpacity', String(value / 100));
                         }
                     } catch (err) {
-                        dbg('[UI] сборы гильдии: сбой смены размера', err);
+                        dbg('[UI] мини-виджет Города: сбой смены прозрачности', err);
                     }
                 });
-            });
+            }
 
             // ПАТЧ 11.6.5h / h.1: тумблер «📌 Кнопка аддона в нижнем меню игры».
             // Порядок операций важен: сначала применяем выключение к DOM, потом

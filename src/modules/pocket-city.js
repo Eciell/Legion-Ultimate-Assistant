@@ -32,26 +32,29 @@ const PocketCity = (() => {
         // Отложенные клики: гасятся в stopMonsterAutoSkip() / destroy().
         _monsterTimers: new Set(),
 
-        // ---------------- 11.7.0: сборы гильдии на элитных монстров ----------------
-        // Фоновый опрос POST /api/citymon/act { op: 'elist' }: ищем чужое
-        // открытое лобби, в котором игрок ещё не состоит, и показываем
-        // плавающее уведомление с кнопкой «Присоединиться» (op: 'ejoin').
-        // Всё через Utils.fetchApi (контекст игры либо обычный fetch);
-        // window.fetch / LGMine не патчатся.
-        CITYMON_POLL_MS: 18000,
-        // 429 / rate_limited у игры общий на все API — после отказа молчим
-        // минуту, иначе опрос сам себя загонит в новый лимит.
-        CITYMON_PAUSE_MS: 60000,
-        CITYMON_TICK_MS: 1000,
-        _citymonPollTimer: null,
-        _citymonTickTimer: null,
-        _citymonBusy: false,
-        _citymonPausedUntil: 0,
-        _citymonLobby: null,
-        // id лобби, скрытые игроком вручную (кнопка «✕») — до перезагрузки.
-        _citymonDismissed: new Set(),
-        _citymonEl: null,
-        _citymonVisibility: null,
+        // ---------------- 11.7.3: кнопка «Присоединиться» на плашке .gu-ga ----------------
+        // Наблюдаем за овальной плашкой сбора в HUD и встраиваем компактную
+        // кнопку прямо в неё. Фонового поллинга нет: сеть дёргаем
+        // только при появлении/перерисовке плашки и кэшируем ответы.
+        GATHER_ANN_CACHE_MS: 25000,
+        // 429 у игры общий на все API: после отказа молчим, чтобы карточка
+        // не загоняла себя в новый лимит повторными запросами.
+        GATHER_ANN_RATE_LIMIT_MS: 30000,
+        _gatherAnnObserver: null,
+        _gatherAnnRaf: 0,
+        // Поколение наблюдателя: ответы старых запросов не должны трогать
+        // DOM/кэш после destroy() или повторного init().
+        _gatherAnnEpoch: 0,
+        // Кэш успешных ответов: { cm: { at, data }, run: { at, data } }.
+        _gatherAnnCache: { cm: null, run: null },
+        // In-flight promise, чтобы несколько карточек не слали дубли.
+        _gatherAnnPending: { cm: null, run: null },
+        // До какого времени молчим после 429 (отдельно для cm и run).
+        _gatherAnn429Until: { cm: 0, run: 0 },
+        // Карточки, для которых уже идёт fallback-запрос.
+        _gatherAnnWaiting: new WeakSet(),
+        // Ключ сбора -> 'busy' | 'joined'. Переживает перерисовку карточки.
+        _gatherJoinState: new Map(),
 
         // Модалка со списком зданий: карточка -> нативное здание игры.
         open() {
@@ -144,6 +147,120 @@ const PocketCity = (() => {
             Settings.set('pocketCityPinned', !!isPinned);
         },
 
+        // ------------------------------------------------------------
+        // v11.7.3: ориентация и прозрачность мини-виджета
+        //
+        // Ориентация хранится в Settings.pocketCityWidgetOrientation
+        // ('vertical' 2×4 по умолчанию / 'horizontal' 4×2), прозрачность — в
+        // Settings.pocketCityWidgetOpacity (0.4–1). Обе настройки применяются
+        // к живому виджету сразу: data-orient перестраивает сетку, а CSS-
+        // переменная --lg-pc-opacity задаёт прозрачность. На :hover и
+        // :focus-within CSS плавно поднимает её до 1, чтобы кнопки читались.
+        // ------------------------------------------------------------
+        WIDGET_OPACITY_MIN: 0.4,
+        WIDGET_OPACITY_MAX: 1,
+
+        /** Ориентация: всё, кроме явного 'horizontal', считаем вертикальной. */
+        getWidgetOrientation() {
+            return Settings.get('pocketCityWidgetOrientation') === 'horizontal'
+                ? 'horizontal'
+                : 'vertical';
+        },
+
+        /** Прозрачность 0.4–1; битое или пустое значение = 1. */
+        getWidgetOpacity() {
+            const raw = parseFloat(Settings.get('pocketCityWidgetOpacity'));
+            if (!Number.isFinite(raw)) return PocketCity.WIDGET_OPACITY_MAX;
+            return Math.min(PocketCity.WIDGET_OPACITY_MAX, Math.max(PocketCity.WIDGET_OPACITY_MIN, raw));
+        },
+
+        /**
+         * Применить сохранённые настройки к виджету (или к переданному узлу):
+         * data-orient для сетки и --lg-pc-opacity для прозрачности.
+         * Иконка кнопки показывает, в какую сторону переключит клик.
+         */
+        applyWidgetSettings(el) {
+            const node = el || PocketCity._pinEl;
+            if (!node) return;
+            const orient = PocketCity.getWidgetOrientation();
+            node.dataset.orient = orient;
+            node.style.setProperty('--lg-pc-opacity', String(PocketCity.getWidgetOpacity()));
+
+            const orientBtn = node.querySelector('#lg-pc-widget-orient');
+            if (orientBtn) {
+                // Иконка показывает, куда переключит клик: ↔ — в горизонталь,
+                // ↕ — обратно в вертикаль. Подсказка — по формулировке ТЗ.
+                orientBtn.textContent = orient === 'horizontal' ? '↕' : '↔';
+                orientBtn.title = 'Сменить ориентацию (горизонтальная / вертикальная)';
+                orientBtn.setAttribute('aria-label', orientBtn.title);
+            }
+        },
+
+        /**
+         * Удержать виджет в видимой области: после смены ориентации ширина
+         * меняется (188px -> min(380px, 100vw - 24px)), и правый край мог
+         * уехать за экран. Позицию берём из фактического прямоугольника.
+         */
+        clampPinnedWidget() {
+            const el = PocketCity._pinEl;
+            if (!el || !el.isConnected) return;
+            let current = null;
+            try {
+                const r = el.getBoundingClientRect();
+                current = { left: Math.round(r.left), top: Math.round(r.top) };
+            } catch (e) {
+                current = null;
+            }
+            const pos = Utils.clampPosition(el, current, { margin: 8 });
+            if (!pos) return;
+            el.style.left = `${pos.left}px`;
+            el.style.top = `${pos.top}px`;
+            el.style.right = 'auto';
+        },
+
+        /**
+         * Сменить ориентацию и сразу применить её к живому виджету.
+         * @param {'vertical'|'horizontal'} orient
+         */
+        setWidgetOrientation(orient) {
+            const value = orient === 'horizontal' ? 'horizontal' : 'vertical';
+            Settings.set('pocketCityWidgetOrientation', value);
+            if (PocketCity._pinEl) {
+                PocketCity.applyWidgetSettings(PocketCity._pinEl);
+                // Ширина изменилась — сразу удерживаем виджет на экране.
+                PocketCity.clampPinnedWidget();
+            }
+            return value;
+        },
+
+        /** Переключить ориентацию (кнопка ↔/↕ в шапке виджета). */
+        toggleWidgetOrientation() {
+            return PocketCity.setWidgetOrientation(
+                PocketCity.getWidgetOrientation() === 'horizontal' ? 'vertical' : 'horizontal'
+            );
+        },
+
+        /**
+         * Задать прозрачность (0.4–1) и применить к живому виджету.
+         * @param {number|string} value доля от 1 либо проценты (40–100)
+         */
+        setWidgetOpacity(value) {
+            let num = parseFloat(value);
+            if (!Number.isFinite(num)) num = PocketCity.WIDGET_OPACITY_MAX;
+            // UI настроек присылает проценты (40–100), код модуля — долю
+            // (0.4–1). Всё, что меньше 40, считаем долей и ограничиваем ниже.
+            if (num >= 40) num = num / 100;
+            num = Math.min(PocketCity.WIDGET_OPACITY_MAX, Math.max(PocketCity.WIDGET_OPACITY_MIN, num));
+
+            // Два знака после запятой: '0.4', '0.75', '1'.
+            const stored = String(Math.round(num * 100) / 100);
+            Settings.set('pocketCityWidgetOpacity', stored);
+            if (PocketCity._pinEl) {
+                PocketCity._pinEl.style.setProperty('--lg-pc-opacity', stored);
+            }
+            return stored;
+        },
+
         /** Закрепить: закрыть полное окно и показать мини-виджет. */
         pin() {
             PocketCity._setPinnedFlag(true);
@@ -179,6 +296,10 @@ const PocketCity = (() => {
             document.body.appendChild(el);
             PocketCity._pinEl = el;
 
+            // v11.7.3: ориентация и прозрачность применяются до восстановления
+            // позиции — clampPosition считает уже финальную ширину сетки.
+            PocketCity.applyWidgetSettings(el);
+
             // Восстановление позиции: clampPosition не даёт виджету уехать
             // за пределы экрана после смены разрешения/зума.
             const pos = Utils.clampPosition(el, Utils.loadSavedPos('LEGION_POCKET_CITY_POS'));
@@ -204,6 +325,15 @@ const PocketCity = (() => {
                     e.preventDefault();
                     e.stopPropagation();
                     PocketCity.unpin(false);
+                });
+            }
+            // v11.7.3: кнопка ↔/↕ меняет ориентацию 2×4 <-> 4×2 на месте.
+            const orientBtn = el.querySelector('#lg-pc-widget-orient');
+            if (orientBtn) {
+                orientBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    PocketCity.toggleWidgetOrientation();
                 });
             }
 
@@ -668,183 +798,485 @@ const PocketCity = (() => {
         },
 
         // ============================================================
-        // 6.5.y. СБОРЫ ГИЛЬДИИ НА ЭЛИТНЫХ МОНСТРОВ (v11.7.0)
+        // 6.5.y. КНОПКА «ПРИСОЕДИНИТЬСЯ» НА ПЛАШКЕ СБОРА (v11.7.3)
         //
-        // Раньше баннер «Идёт сбор в поход» жил в боевом ассистенте и
-        // реагировал на q.gather — то есть только когда игрок уже в походе.
-        // Теперь уведомление относится к сборам гильдии на элитных монстров
-        // и работает из любой локации: опрос POST /api/citymon/act
-        // { op: 'elist' } раз в 18 с, вступление — { op: 'ejoin', id }.
-        // Никаких патчей window.fetch / LGMine: только Utils.fetchApi.
+        // Игра показывает активный сбор в овальной плашке
+        // `#gu-hud .gu-ga` (текст — в `.gu-gat small`). Плашка сама —
+        // <button>, поэтому встраиваем в неё третьим flex-элементом
+        // span.lgu-ga-join с role="button" (вложенный <button> невалиден):
+        //   • сеть не опрашиваем фоном — только пока плашка видима;
+        //   • основной источник — G.LGGuildGather.list()[0] без запросов;
+        //   • fallback — один запрос elist / guildrun с кэшем на 25 с;
+        //   • состояние кнопки живёт в Map и переживает перерисовку плашки.
+        // Чужие узлы игры (.gu-gai, .gu-gat, hidden, data-k) не трогаем.
         // ============================================================
 
-        /**
-         * Доступен ли раздел элитных монстров:
-         * v11.7.0: надёжный резолв через unsafeWindow/window и LG/ME.
-         * Опрос запускается для любого авторизованного героя сразу после
-         * загрузки страницы либо при наличии игровых модулей LGCityMon/LGGuilds
-         * при условии, что настройка citymonGatherEnabled включена (по умолчанию false).
-         */
-        canWatchCityMon() {
-            if (typeof Settings !== 'undefined' && !Settings.get('citymonGatherEnabled')) return false;
-            const win = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
-            const lg = win.LG || window.LG;
-            const hero = (typeof lg?.hero === 'function' ? lg.hero() : null)
-                || (typeof lg?.me === 'function' ? lg.me()?.hero : null)
-                || win.ME?.hero;
-            if (hero && typeof hero === 'object' && Object.keys(hero).length > 0) return true;
-            return Boolean(win.LGCityMon || win.LGGuilds);
+        /** Поднять наблюдатель плашки сбора. Идемпотентно. */
+        startGatherAnnWatch() {
+            if (PocketCity._gatherAnnObserver) return true;
+            if (typeof MutationObserver !== 'function' || !document.body) return false;
+
+            const observer = new MutationObserver(() => PocketCity.scheduleGatherAnnScan());
+            // #gu-hud игра может пересобрать целиком, поэтому слушаем body,
+            // но разбор строго ограничен плашкой .gu-ga. Пачки мутаций
+            // склеиваются в один проход через requestAnimationFrame.
+            // hidden/style нужны потому, что при исчезновении сбора игра
+            // только прячет плашку, не меняя её текст.
+            observer.observe(document.body, {
+                childList: true,
+                subtree: true,
+                characterData: true,
+                attributes: true,
+                attributeFilter: ['hidden', 'style'],
+            });
+            PocketCity._gatherAnnObserver = observer;
+
+            // Плашка могла быть на экране ещё до запуска наблюдателя.
+            PocketCity.scheduleGatherAnnScan();
+            dbg('Кнопка «Присоединиться» на плашке сбора включена.');
+            return true;
         },
 
-        /**
-         * Запуск фонового мониторинга (init() из main.js). Идемпотентно:
-         * повторный вызов не плодит второй интервал и слушатель вкладки.
-         */
-        startCityMonWatch() {
-            if (PocketCity._citymonPollTimer) return;
-            PocketCity._citymonVisibility = () => {
-                // Вернулись на вкладку — не ждём очередные 18 секунд.
-                if (!document.hidden) PocketCity.pollCityMonLobbies();
-            };
-            document.addEventListener('visibilitychange', PocketCity._citymonVisibility);
-            PocketCity._citymonPollTimer = setInterval(() => PocketCity.pollCityMonLobbies(), PocketCity.CITYMON_POLL_MS);
-            // Первая проверка сразу: сбор мог идти ещё до запуска аддона.
-            PocketCity.pollCityMonLobbies();
-        },
-
-        /** Остановка мониторинга: интервалы, слушатель вкладки, баннер, DOM. */
-        stopCityMonWatch() {
-            if (PocketCity._citymonPollTimer) {
-                clearInterval(PocketCity._citymonPollTimer);
-                PocketCity._citymonPollTimer = null;
+        /** Снять наблюдатель, отменить кадр и очистить кэши/состояния. */
+        stopGatherAnnWatch() {
+            if (PocketCity._gatherAnnObserver) {
+                try { PocketCity._gatherAnnObserver.disconnect(); } catch (e) {}
+                PocketCity._gatherAnnObserver = null;
             }
-            if (PocketCity._citymonVisibility) {
-                document.removeEventListener('visibilitychange', PocketCity._citymonVisibility);
-                PocketCity._citymonVisibility = null;
-            }
-            PocketCity.hideCityMonGather();
-            if (PocketCity._citymonEl) {
-                try { PocketCity._citymonEl.remove(); } catch (e) {}
-                PocketCity._citymonEl = null;
-            }
-            PocketCity._citymonPausedUntil = 0;
-            PocketCity._citymonBusy = false;
-        },
-
-        /** 429 / rate_limited — общий лимит API игры, значит пауза. */
-        isCityMonRateLimited(res) {
-            if (!res) return false;
-            if (res.status === 429) return true;
-            const code = res.error || (res.body && (res.body.error || res.body.err));
-            return code === 'rate_limited';
-        },
-
-        /**
-         * Один цикл опроса elist.
-         *
-         * @param {boolean} force переопрос после ejoin/ошибки: игнорирует
-         *   паузу по 429, но не скрытую вкладку и не отсутствие доступа
-         */
-        async pollCityMonLobbies(force = false) {
-            // Свёрнутая вкладка — не опрашиваем (условие ТЗ 11.7.0).
-            if (document.hidden) return;
-            if (typeof Settings !== 'undefined' && !Settings.get('citymonGatherEnabled')) {
-                PocketCity.hideCityMonGather();
-                return;
-            }
-            if (!PocketCity.canWatchCityMon()) {
-                PocketCity.hideCityMonGather();
-                return;
-            }
-            if (PocketCity._citymonBusy) return;
-            if (!force && Date.now() < PocketCity._citymonPausedUntil) return;
-
-            PocketCity._citymonBusy = true;
-            const win = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
-            let res = null;
-            try {
-                if (typeof Utils !== 'undefined' && typeof Utils.fetchApi === 'function') {
-                    res = await Utils.fetchApi('/api/citymon/act', { op: 'elist' });
-                } else if (typeof win.fetch === 'function') {
-                    const url = (win.LG_BASE || '') + '/api/citymon/act';
-                    const r = await win.fetch(url, {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ op: 'elist' })
-                    });
-                    const d = await r.json().catch(() => null);
-                    res = { ok: r.ok && (d ? d.ok !== false : true), status: r.status, body: d, data: d, ...(d && typeof d === 'object' && !Array.isArray(d) ? d : {}) };
+            if (PocketCity._gatherAnnRaf) {
+                if (typeof cancelAnimationFrame === 'function') {
+                    try { cancelAnimationFrame(PocketCity._gatherAnnRaf); } catch (e) {}
                 }
+                clearTimeout(PocketCity._gatherAnnRaf);
+                PocketCity._gatherAnnRaf = 0;
+            }
+
+            // Старые ответы сети больше не должны трогать DOM и кэш.
+            PocketCity._gatherAnnEpoch += 1;
+            PocketCity._gatherAnnPending.cm = null;
+            PocketCity._gatherAnnPending.run = null;
+            PocketCity._gatherAnnCache.cm = null;
+            PocketCity._gatherAnnCache.run = null;
+            PocketCity._gatherAnn429Until.cm = 0;
+            PocketCity._gatherAnn429Until.run = 0;
+            PocketCity._gatherAnnWaiting = new WeakSet();
+            PocketCity._gatherJoinState.clear();
+
+            document.querySelectorAll('#gu-hud .gu-ga').forEach(plate => {
+                PocketCity._clearGatherJoinButton(plate);
+            });
+            dbg('Кнопка «Присоединиться» на плашке сбора выключена.');
+        },
+
+        /** Один проход на кадр: мутации HUD идут пачками. */
+        scheduleGatherAnnScan() {
+            if (!PocketCity._gatherAnnObserver || PocketCity._gatherAnnRaf) return;
+            const run = () => {
+                PocketCity._gatherAnnRaf = 0;
+                PocketCity.scanGatherPlates();
+            };
+            PocketCity._gatherAnnRaf = (typeof requestAnimationFrame === 'function')
+                ? requestAnimationFrame(run)
+                : setTimeout(run, 16);
+        },
+
+        /** Пройти по живым плашкам сбора и дополнить их кнопкой. */
+        scanGatherPlates() {
+            if (!PocketCity._gatherAnnObserver) return;
+            document.querySelectorAll('#gu-hud .gu-ga').forEach(plate => {
+                PocketCity._scanGatherPlate(plate);
+            });
+        },
+
+        /** Убрать нашу кнопку и вернуть плашке исходную ширину. */
+        _clearGatherJoinButton(plate) {
+            if (!plate) return;
+            const btn = plate.querySelector('.lgu-ga-join[data-lgu-join="1"]');
+            if (btn) {
+                try { btn.remove(); } catch (e) {}
+            }
+            plate.classList.remove('lgu-has-join');
+        },
+
+        /** Разобрать одну плашку. Скрытую или пустую покидаем без кнопки. */
+        _scanGatherPlate(plate) {
+            if (!plate || !plate.isConnected) return;
+            if (plate.hidden === true || plate.style.display === 'none') {
+                PocketCity._clearGatherJoinButton(plate);
+                return;
+            }
+
+            const textNode = plate.querySelector('.gu-gat small') || plate.querySelector('.gu-gat');
+            const text = textNode ? String(textNode.textContent || '').replace(/\s+/g, ' ').trim() : '';
+            if (!text) {
+                PocketCity._clearGatherJoinButton(plate);
+                return;
+            }
+
+            // Первый элемент списка — ровно то, что игра показала в плашке.
+            const first = PocketCity._listGuildGathers()[0] || null;
+            const kind = (first && (first.k || first.kind)) || PocketCity._bannerGatherKind(text);
+            if (!kind) {
+                PocketCity._clearGatherJoinButton(plate);
+                return;
+            }
+
+            // Основной источник: игра уже знает активный сбор — 0 запросов.
+            const fromGame = PocketCity._findGatherFromGame(kind);
+            if (fromGame) {
+                PocketCity._renderGatherJoinButton(plate, fromGame);
+                return;
+            }
+
+            if (PocketCity._gatherAnnWaiting.has(plate)) return;
+            PocketCity._gatherAnnWaiting.add(plate);
+
+            const epoch = PocketCity._gatherAnnEpoch;
+            PocketCity._resolveGatherFallback(kind, text)
+                .then(gather => {
+                    if (epoch !== PocketCity._gatherAnnEpoch) return;
+                    if (!gather || !PocketCity._gatherAnnObserver) return;
+                    if (!plate.isConnected) return;
+                    if (plate.hidden === true || plate.style.display === 'none') return;
+
+                    // Пока шёл запрос, игра могла переписать плашку.
+                    const liveNode = plate.querySelector('.gu-gat small') || plate.querySelector('.gu-gat');
+                    const liveText = liveNode
+                        ? String(liveNode.textContent || '').replace(/\s+/g, ' ').trim()
+                        : '';
+                    const liveFirst = (PocketCity._listGuildGathers()[0] || null);
+                    const liveKindName = (liveFirst && (liveFirst.k || liveFirst.kind))
+                        || PocketCity._bannerGatherKind(liveText);
+                    if (liveKindName !== kind) return;
+
+                    PocketCity._renderGatherJoinButton(plate, gather);
+                })
+                .catch(e => dbg('Сбор HUD: fallback не сработал:', e))
+                .finally(() => PocketCity._gatherAnnWaiting.delete(plate));
+        },
+
+        /** 'cm' — элитный монстр, 'run' — вылазка гильдии, '' — не сбор. */
+        _bannerGatherKind(text) {
+            const value = String(text || '');
+            if (!value) return '';
+            if (/элитн/i.test(value)) return 'cm';
+            if (/вылазк/i.test(value)) return 'run';
+            return '';
+        },
+
+        /** 'cm' — элитный монстр, 'run' — вылазка гильдии, '' — не сбор. */
+        _gatherKindFromText(text) {
+            const value = String(text || '');
+            if (!value) return '';
+            if (/элитн/i.test(value) && /сбор|групп/i.test(value)) return 'cm';
+            if (/вылазк/i.test(value) && /сбор|собира/i.test(value)) return 'run';
+            return '';
+        },
+
+        /** Вхождение названия сбора в текст уведомления (без регистра). */
+        _textHasGather(text, what) {
+            const needle = String(what || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            if (!needle) return false;
+            return String(text || '').replace(/\s+/g, ' ').toLowerCase().includes(needle);
+        },
+
+        /** G.LGGuildGather.list() в нормализованный массив (любая ошибка = []). */
+        _listGuildGathers() {
+            try {
+                const api = G && G.LGGuildGather;
+                if (!api || typeof api.list !== 'function') return [];
+                const raw = api.list();
+                const out = [];
+                const add = (item, kindHint) => {
+                    if (!item || typeof item !== 'object') return;
+                    out.push(kindHint && !item.k ? Object.assign({}, item, { k: kindHint }) : item);
+                };
+
+                if (Array.isArray(raw)) {
+                    raw.forEach(item => add(item));
+                } else if (raw && typeof raw === 'object') {
+                    if (Array.isArray(raw.list)) {
+                        raw.list.forEach(item => add(item));
+                    } else {
+                        if (Array.isArray(raw.cm)) raw.cm.forEach(item => add(item, 'cm'));
+                        if (Array.isArray(raw.run)) raw.run.forEach(item => add(item, 'run'));
+                    }
+                }
+                return out;
             } catch (e) {
-                dbg('citymon elist error:', e);
-            } finally {
-                PocketCity._citymonBusy = false;
+                dbg('Сбор HUD: LGGuildGather.list() не сработал:', e);
+                return [];
             }
+        },
 
-            if (PocketCity.isCityMonRateLimited(res)) {
-                PocketCity._citymonPausedUntil = Date.now() + PocketCity.CITYMON_PAUSE_MS;
-                dbg('citymon: 429/rate_limited — пауза 60 с');
-                return;
-            }
+        /** Название сбора из разных вариантов полей игры. */
+        _gatherWhat(gather) {
+            return String((gather && (gather.what || gather.name || gather.title)) || '').trim();
+        },
 
-            const data = (res && typeof res === 'object') ? (res.body || res.data || res) : {};
-            const isOk = Boolean(res?.ok ?? data?.ok);
-            if (!res || !isOk) return; // сеть/сервер: баннер не трогаем
+        /** id сбора из разных вариантов полей игры. */
+        _gatherId(gather) {
+            if (!gather || typeof gather !== 'object') return null;
+            const raw = gather.id != null ? gather.id
+                : (gather.eid != null ? gather.eid
+                    : (gather.lid != null ? gather.lid
+                        : (gather.gid != null ? gather.gid
+                            : (gather.lobby && gather.lobby.id != null ? gather.lobby.id : null))));
+            return raw == null || raw === '' ? null : raw;
+        },
 
-            // v11.7.0: игрок не состоит в гильдии — пауза на 5 минут,
-            // чтобы не делать лишних запросов для игроков без гильдии.
-            // res.guild может быть объектом { gid, name } при наличии гильдии.
-            const guild = res.guild !== undefined ? res.guild : (data.guild !== undefined ? data.guild : undefined);
-            const isNoGuild = guild === false || guild === null || (guild && typeof guild === 'object' && 'gid' in guild && !guild.gid);
-            if (isNoGuild) {
-                this._citymonPausedUntil = Date.now() + 300000;
-                PocketCity._citymonPausedUntil = this._citymonPausedUntil;
-                PocketCity.hideCityMonGather();
-                return;
-            }
-
-            const lobby = PocketCity.findCityMonLobby(res);
-            if (lobby) PocketCity.showCityMonGather(lobby);
-            else PocketCity.hideCityMonGather();
+        /** Привести сбор игры к { kind, id, what, key }. */
+        _normalizeGather(kind, gather) {
+            const id = PocketCity._gatherId(gather);
+            const what = PocketCity._gatherWhat(gather);
+            return {
+                kind,
+                id,
+                what,
+                key: `${kind}:${id != null ? id : (what || 'current')}`,
+            };
         },
 
         /**
-         * Первое подходящее открытое лобби: не моё, не истекло, есть места,
-         * игрок не скрывал его вручную (✕).
-         *
-         * @param {object} res ответ /api/citymon/act: { ok, mine, list[] }
-         * @returns {object|null} лобби L из list
+         * Найти сбор в G.LGGuildGather.list()[0] — именно его игра показывает
+         * в плашке. Без id (для ejoin он обязателен) возвращаем null, чтобы
+         * вызывающий код пошёл в fallback.
          */
-        findCityMonLobby(res) {
-            if (!res) return null;
-            const data = (res && typeof res === 'object') ? (res.body || res.data || res) : {};
-            if (res.mine || data.mine) return null; // уже состою в каком-то сборе
-            const list = Array.isArray(res.list) ? res.list : (Array.isArray(data.list) ? data.list : []);
-            const now = Date.now();
-            for (const L of list) {
-                if (!L || L.st !== 'open' || L.mine) continue;
-                if (PocketCity._citymonDismissed.has(L.id)) continue;
-                // v11.7.0: until может приходить в секундах (< 1e12) или миллисекундах
-                const untilMs = (L.until && +L.until < 1e12) ? +L.until * 1000 : (+L.until || 0);
-                if (untilMs <= now) continue;
-                const members = Array.isArray(L.members) ? L.members.length : 0;
-                if (members >= (+L.max || 5)) continue;
-                return L;
+        _findGatherFromGame(kind) {
+            const first = PocketCity._listGuildGathers()[0];
+            if (!first) return null;
+            const firstKind = first.k || first.kind;
+            if (firstKind && firstKind !== kind) return null;
+
+            const normalized = PocketCity._normalizeGather(kind, first);
+            if (normalized.id == null) return null;
+            return normalized;
+        },
+
+        /** Fallback-определение сбора: один запрос с кэшем и защитой от дублей. */
+        async _resolveGatherFallback(kind, text) {
+            if (kind === 'cm') {
+                const list = await PocketCity._fetchCityMonLobbies();
+                if (!Array.isArray(list)) return null;
+
+                const open = list.filter(L => L && L.st === 'open' && !L.mine);
+                if (!open.length) return null;
+
+                const byName = open.find(L => PocketCity._textHasGather(text, L.name));
+                const chosen = byName || (open.length === 1 ? open[0] : null);
+                if (!chosen) return null;
+
+                const normalized = PocketCity._normalizeGather('cm', chosen);
+                return normalized.id != null ? normalized : null;
             }
+
+            if (kind === 'run') {
+                const plan = await PocketCity._fetchGuildRunPlan();
+                if (!plan || plan.st !== 'gather') return null;
+                const joined = Array.isArray(plan.joined) ? plan.joined.length > 0 : !!plan.joined;
+                if (joined) return null;
+                return PocketCity._normalizeGather('run', plan);
+            }
+
             return null;
         },
 
-        /**
-         * v11.7.0: применение класса размера плашки уведомления (S / M / L).
-         */
-        applyGatherSize(size) {
-            const s = (size || (typeof Settings !== 'undefined' ? Settings.get('citymonGatherSize') : null) || 'L').toLowerCase();
-            const el = PocketCity._citymonEl || document.getElementById('lg-citymon-gather');
-            if (el) {
-                el.classList.remove('lg-cm-size-s', 'lg-cm-size-m', 'lg-cm-size-l');
-                el.classList.add(`lg-cm-size-${s}`);
+        /** POST /api/citymon/act { op: 'elist' } с кэшем ~25 с и паузой на 429. */
+        async _fetchCityMonLobbies() {
+            const now = Date.now();
+            const cache = PocketCity._gatherAnnCache.cm;
+            if (cache && now - cache.at < PocketCity.GATHER_ANN_CACHE_MS) return cache.data;
+            if (now < PocketCity._gatherAnn429Until.cm) return null;
+            if (PocketCity._gatherAnnPending.cm) return PocketCity._gatherAnnPending.cm;
+
+            const epoch = PocketCity._gatherAnnEpoch;
+            const pending = (async () => {
+                try {
+                    const r = await Utils.fetchApi('/api/citymon/act', { op: 'elist' });
+                    if (epoch !== PocketCity._gatherAnnEpoch) return null;
+                    if (r && r.status === 429) {
+                        PocketCity._gatherAnn429Until.cm = Date.now() + PocketCity.GATHER_ANN_RATE_LIMIT_MS;
+                        return null;
+                    }
+                    if (!r || !r.ok || !Array.isArray(r.list)) {
+                        // Отрицательный кэш: карточка перерисовывается раз в
+                        // секунду, поэтому ошибку не повторяем до истечения TTL.
+                        PocketCity._gatherAnnCache.cm = { at: Date.now(), data: [] };
+                        return null;
+                    }
+                    PocketCity._gatherAnnCache.cm = { at: Date.now(), data: r.list };
+                    return r.list;
+                } catch (e) {
+                    dbg('Сбор HUD: /api/citymon/act elist не сработал:', e);
+                    PocketCity._gatherAnnCache.cm = { at: Date.now(), data: [] };
+                    return null;
+                }
+            })();
+
+            PocketCity._gatherAnnPending.cm = pending;
+            try {
+                return await pending;
+            } finally {
+                if (PocketCity._gatherAnnPending.cm === pending) PocketCity._gatherAnnPending.cm = null;
             }
+        },
+
+        /** GET /api/guildrun с кэшем ~25 с; возвращает plan или null. */
+        async _fetchGuildRunPlan() {
+            const now = Date.now();
+            const cache = PocketCity._gatherAnnCache.run;
+            if (cache && now - cache.at < PocketCity.GATHER_ANN_CACHE_MS) return cache.data;
+            if (now < PocketCity._gatherAnn429Until.run) return null;
+            if (PocketCity._gatherAnnPending.run) return PocketCity._gatherAnnPending.run;
+
+            const epoch = PocketCity._gatherAnnEpoch;
+            const pending = (async () => {
+                try {
+                    const r = await Utils.fetchApi('/api/guildrun', { method: 'GET' });
+                    if (epoch !== PocketCity._gatherAnnEpoch) return null;
+                    if (r && r.status === 429) {
+                        PocketCity._gatherAnn429Until.run = Date.now() + PocketCity.GATHER_ANN_RATE_LIMIT_MS;
+                        return null;
+                    }
+                    if (!r || !r.ok) {
+                        PocketCity._gatherAnnCache.run = { at: Date.now(), data: null };
+                        return null;
+                    }
+
+                    let plan = r.plan || (r.data && r.data.plan) || null;
+                    if (plan && plan.joined == null && r.joined != null) {
+                        // В разных сборках игры joined лежит рядом с plan.
+                        plan = Object.assign({}, plan, { joined: r.joined });
+                    }
+                    if (plan && plan.st == null && r.st != null) {
+                        plan = Object.assign({}, plan, { st: r.st });
+                    }
+                    PocketCity._gatherAnnCache.run = { at: Date.now(), data: plan };
+                    return plan;
+                } catch (e) {
+                    dbg('Сбор HUD: /api/guildrun не сработал:', e);
+                    PocketCity._gatherAnnCache.run = { at: Date.now(), data: null };
+                    return null;
+                }
+            })();
+
+            PocketCity._gatherAnnPending.run = pending;
+            try {
+                return await pending;
+            } finally {
+                if (PocketCity._gatherAnnPending.run === pending) PocketCity._gatherAnnPending.run = null;
+            }
+        },
+
+        /** Вставить/обновить кнопку, сохранив состояние из Map. */
+        _renderGatherJoinButton(plate, gather) {
+            if (!plate || !gather) return;
+            if (gather.kind === 'cm' && gather.id == null) return;
+
+            let btn = plate.querySelector('.lgu-ga-join[data-lgu-join="1"]');
+            if (!btn) {
+                // Плашка игры — <button>, поэтому внутри неё только span
+                // с role="button": вложенная кнопка была бы невалидным HTML.
+                btn = document.createElement('span');
+                btn.className = 'lgu-ga-join';
+                btn.setAttribute('role', 'button');
+                btn.setAttribute('tabindex', '0');
+                btn.dataset.lguJoin = '1';
+                btn.textContent = 'Присоединиться';
+
+                const activate = (e) => {
+                    // Клик не должен всплывать в игровой guClick и открывать
+                    // окно гильдии — только наше присоединение.
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const current = btn._lguGather;
+                    if (current) PocketCity._joinGather(btn, current);
+                };
+                btn.addEventListener('click', activate);
+                btn.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+                        activate(e);
+                    }
+                });
+
+                // Третий flex-элемент плашки: иконка, текст, наша кнопка.
+                plate.appendChild(btn);
+            }
+
+            if (!plate.classList.contains('lgu-has-join')) {
+                plate.classList.add('lgu-has-join');
+            }
+
+            btn._lguGather = gather;
+            const state = PocketCity._gatherJoinState.get(gather.key);
+            const joined = state === 'joined';
+            const busy = state === 'busy';
+            const wantDisabled = joined || busy;
+            const wantText = joined ? 'Вы в сборе'
+                : (busy ? 'Присоединяемся…' : 'Присоединиться');
+
+            // Пишем только при реальном изменении: textContent = то же самое
+            // создаёт мутацию и зациклил бы observer на каждом кадре.
+            const hasDisabled = btn.getAttribute('aria-disabled') === 'true';
+            if (wantDisabled !== hasDisabled) {
+                if (wantDisabled) btn.setAttribute('aria-disabled', 'true');
+                else btn.removeAttribute('aria-disabled');
+            }
+            if (btn.textContent !== wantText) btn.textContent = wantText;
+        },
+
+        /** Клик по кнопке: ejoin для cm, join для вылазки. */
+        async _joinGather(btn, gather) {
+            if (!btn || !gather || btn.getAttribute('aria-disabled') === 'true') return;
+
+            const key = gather.key;
+            const currentState = PocketCity._gatherJoinState.get(key);
+            if (currentState === 'busy' || currentState === 'joined') return;
+
+            PocketCity._gatherJoinState.set(key, 'busy');
+            btn.setAttribute('aria-disabled', 'true');
+            btn.textContent = 'Присоединяемся…';
+
+            let r = null;
+            try {
+                r = gather.kind === 'cm'
+                    ? await Utils.fetchApi('/api/citymon/act', { op: 'ejoin', id: gather.id })
+                    : await Utils.fetchApi('/api/guildrun/act', { op: 'join' });
+            } catch (e) {
+                r = { ok: false, status: e && e.status, error: e && e.message };
+            }
+
+            if (r && r.ok) {
+                PocketCity._gatherJoinState.set(key, 'joined');
+                if (btn.isConnected) {
+                    btn.setAttribute('aria-disabled', 'true');
+                    btn.textContent = 'Вы в сборе';
+                }
+                try { UI.showToast(r.msg || 'Вы присоединились к сбору', false); } catch (e) {}
+                try { G.LGGuilds?.refresh?.(); } catch (e) { dbg('Сбор HUD: LGGuilds.refresh() не сработал:', e); }
+                try {
+                    window.dispatchEvent(new CustomEvent('lg-gchat', { detail: { k: 'gath' } }));
+                } catch (e) { dbg('Сбор HUD: событие lg-gchat не отправлено:', e); }
+
+                // Следующая плашка должна увидеть уже обновлённый список.
+                PocketCity._gatherAnnCache.cm = null;
+                PocketCity._gatherAnnCache.run = null;
+                return;
+            }
+
+            // Ошибка: возвращаем исходное состояние и показываем причину.
+            PocketCity._gatherJoinState.delete(key);
+            if (btn.isConnected) {
+                btn.removeAttribute('aria-disabled');
+                btn.textContent = 'Присоединиться';
+            }
+            try {
+                if (r && r.status === 429) {
+                    UI.showToast('Лимит запросов: попробуйте присоединиться чуть позже', true);
+                } else {
+                    UI.showToast((r && r.error) || 'Не удалось присоединиться', true);
+                }
+            } catch (e) {}
         },
 
         /**
@@ -958,12 +1390,13 @@ const PocketCity = (() => {
 
         /**
          * init() из boot() в main.js: поднимаем автоскип, если тумблер был
-         * включён в прошлой сессии (настройка хранится в localStorage),
-         * и запускаем фоновый мониторинг сборов на элитных монстров (если включено).
+         * включён в прошлой сессии (настройка хранится в localStorage).
          */
         init() {
             if (Settings.get('autoSkipMonsters')) PocketCity.startMonsterAutoSkip();
-            if (Settings.get('citymonGatherEnabled')) PocketCity.startCityMonWatch();
+            // v11.7.3: кнопка «Присоединиться» прямо в игровых уведомлениях
+            // HUD. Наблюдатель идемпотентный, фонового опроса нет.
+            PocketCity.startGatherAnnWatch();
             // v11.7.1: если Карманный Город был закреплён в прошлой сессии —
             // сразу поднимаем компактный виджет.
             if (PocketCity.isPinned()) PocketCity.showPinnedWidget();
@@ -972,172 +1405,15 @@ const PocketCity = (() => {
         },
 
         /**
-         * Плавающее уведомление о чужом сборе (плашка в стиле аддона).
-         *
-         * Перерисовываем только при смене лобби: у того же L.id текст
-         * подписи обновляет секундный тик, кнопки остаются живыми (иначе
-         * слетала бы блокировка «Вступаем...» и фокус).
-         */
-        showCityMonGather(lobby) {
-            if (!lobby || !document.body) return;
-            const esc = (s) => (typeof Utils !== 'undefined' && Utils.escapeHtml ? Utils.escapeHtml(s) : String(s == null ? '' : s));
-
-            let el = PocketCity._citymonEl;
-            if (!el || !el.isConnected) {
-                el = document.createElement('div');
-                el.id = 'lg-citymon-gather';
-                document.body.appendChild(el);
-                PocketCity._citymonEl = el;
-            }
-            el.classList.add('on');
-            PocketCity.applyGatherSize();
-
-            const sameLobby = !!PocketCity._citymonLobby && PocketCity._citymonLobby.id === lobby.id;
-            PocketCity._citymonLobby = lobby;
-
-            if (sameLobby && el.querySelector('.lg-cm-gather')) {
-                PocketCity.updateCityMonCaption();
-                return;
-            }
-
-            el.innerHTML = `
-                <div class="lg-cm-gather">
-                    <div class="lg-cm-gather-head">📯 Сбор на элитного: ${esc(lobby.name)} (ур. ${esc(lobby.lvl == null ? '?' : lobby.lvl)}${lobby.tier ? ' ☠' : ''})</div>
-                    <div class="lg-cm-gather-sub"></div>
-                    <div class="lg-cm-gather-row">
-                        <button type="button" class="lg-cm-gather-join">Присоединиться</button>
-                        <button type="button" class="lg-cm-gather-close" title="Скрыть уведомление">✕</button>
-                    </div>
-                </div>
-            `;
-
-            const joinBtn = el.querySelector('.lg-cm-gather-join');
-            if (joinBtn) joinBtn.addEventListener('click', () => PocketCity.joinCityMonLobby(joinBtn));
-
-            const closeBtn = el.querySelector('.lg-cm-gather-close');
-            if (closeBtn) {
-                closeBtn.addEventListener('click', () => {
-                    const cur = PocketCity._citymonLobby;
-                    // Скрываем точечно: остальные сборы продолжат всплывать.
-                    if (cur && cur.id != null) PocketCity._citymonDismissed.add(cur.id);
-                    PocketCity.hideCityMonGather();
-                });
-            }
-
-            PocketCity.updateCityMonCaption();
-            // Живой обратный отсчёт: правим только текст подписи.
-            if (!PocketCity._citymonTickTimer) {
-                PocketCity._citymonTickTimer = setInterval(() => PocketCity.updateCityMonCaption(), PocketCity.CITYMON_TICK_MS);
-            }
-        },
-
-        /** Подпись баннера: состав, лидер и MM:SS до конца сбора. */
-        cityMonCaption(lobby) {
-            const L = lobby || PocketCity._citymonLobby;
-            if (!L) return '';
-            const members = Array.isArray(L.members) ? L.members.length : 0;
-            const max = +L.max || 5;
-            const untilMs = (L.until && +L.until < 1e12) ? +L.until * 1000 : (+L.until || 0);
-            const left = Math.max(0, untilMs - Date.now());
-            return `Отряд: ${members}/${max} · Лидер: ${L.leader || '—'} · ${Utils.formatDuration(left)}`;
-        },
-
-        /** Обновляет только текст подписи (кнопки и их состояние не трогаем). */
-        updateCityMonCaption() {
-            const el = PocketCity._citymonEl;
-            if (!el) return;
-            const sub = el.querySelector('.lg-cm-gather-sub');
-            if (!sub) return;
-            sub.textContent = PocketCity.cityMonCaption();
-        },
-
-        /** Прячет плашку и гасит секундный отсчёт (лобби забываем). */
-        hideCityMonGather() {
-            PocketCity._citymonLobby = null;
-            if (PocketCity._citymonTickTimer) {
-                clearInterval(PocketCity._citymonTickTimer);
-                PocketCity._citymonTickTimer = null;
-            }
-            const el = PocketCity._citymonEl;
-            if (!el) return;
-            el.classList.remove('on');
-            el.innerHTML = '';
-        },
-
-        /**
-         * Вступление в сбор: POST /api/citymon/act { op: 'ejoin', id }.
-         *
-         * Кнопка блокируется на время запроса («Вступаем...»), результат —
-         * тостом. В обоих случаях список перечитываем (elist): после успеха
-         * своё лобби уже mine, после ошибки сбор мог закрыться/заполниться.
-         */
-        async joinCityMonLobby(btn) {
-            if (!btn || btn.disabled) return;
-            const lobby = PocketCity._citymonLobby;
-            if (!lobby) return;
-
-            const label = btn.textContent;
-            btn.disabled = true;
-            btn.textContent = 'Вступаем...';
-
-            const toast = (msg, isError) => {
-                if (typeof UI !== 'undefined' && UI.showToast) UI.showToast(msg, !!isError);
-            };
-
-            const win = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
-            let res = null;
-            try {
-                if (typeof Utils !== 'undefined' && typeof Utils.fetchApi === 'function') {
-                    res = await Utils.fetchApi('/api/citymon/act', { op: 'ejoin', id: lobby.id });
-                } else if (typeof win.fetch === 'function') {
-                    const url = (win.LG_BASE || '') + '/api/citymon/act';
-                    const r = await win.fetch(url, {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ op: 'ejoin', id: lobby.id })
-                    });
-                    const d = await r.json().catch(() => null);
-                    res = { ok: r.ok && (d ? d.ok !== false : true), status: r.status, body: d, data: d, ...(d && typeof d === 'object' && !Array.isArray(d) ? d : {}) };
-                }
-            } catch (e) {
-                dbg('citymon ejoin error:', e);
-            }
-
-            const data = (res && typeof res === 'object') ? (res.body || res.data || res) : {};
-            const isOk = Boolean(res?.ok ?? data?.ok);
-
-            if (res && isOk) {
-                toast(`Вы вступили в сбор на «${lobby.name}»!`, false);
-                // Плашку гасим сразу, а список перечитываем — возможно,
-                // открылся следующий сбор.
-                PocketCity.hideCityMonGather();
-                PocketCity.pollCityMonLobbies(true);
-                return;
-            }
-
-            if (PocketCity.isCityMonRateLimited(res)) {
-                PocketCity._citymonPausedUntil = Date.now() + PocketCity.CITYMON_PAUSE_MS;
-            }
-            const errText = (res && (res.error || (res.body && (res.body.error || res.body.err)) || (res.data && (res.data.error || res.data.err)))) || '';
-            toast(errText || 'Не удалось вступить', true);
-
-            // Пока шёл запрос, плашку могли скрыть/перерисовать.
-            if (btn.isConnected) {
-                btn.disabled = false;
-                btn.textContent = label || 'Присоединиться';
-            }
-            PocketCity.pollCityMonLobbies(true);
-        },
-
-        /**
          * destroy() из shutdown() в main.js: снимаем наблюдатель и таймеры,
          * иначе старый инстанс кликал бы по кнопкам после перезапуска скрипта.
-         * v11.7.0: заодно гасим мониторинг сборов на элитных монстров.
          */
         destroy() {
             PocketCity.stopMonsterAutoSkip();
-            PocketCity.stopCityMonWatch();
+            // v11.7.3: снимаем наблюдатель уведомлений HUD, отменяем rAF и
+            // чистим кэш/состояния, иначе старый инстанс продолжал бы
+            // встраивать кнопку и слать ejoin после перезапуска скрипта.
+            PocketCity.stopGatherAnnWatch();
             // v11.7.2: снимаем глобальный keydown закрепа, иначе старый
             // инстанс продолжал бы переключать виджет после перезапуска скрипта.
             PocketCity.stopKeyBind();

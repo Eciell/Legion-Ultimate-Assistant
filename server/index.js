@@ -65,7 +65,7 @@ const API_KEY = process.env.LGU_API_KEY || 'LGU-default-secret-key-change-me';
 
 // Версия аддона для автообновления (v11.6.1c): GET /latest-version.
 // При релизе поднимать синхронно здесь, в src/header-ultimate.js и package.json.
-const LATEST_VERSION = '11.7.2.1';
+const LATEST_VERSION = '11.7.3';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Eciell/Legion-Ultimate-Assistant/main/dist/LegionUltimate.user.js';
 
 /* ------------------------------------------------------------------ */

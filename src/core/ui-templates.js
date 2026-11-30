@@ -170,6 +170,26 @@
                             </div>
                             <div class="lg-setting-desc">Один хоткей — одно действие: при назначении занятой комбинации она снимается с прежнего здания или закрепа.</div>
                         </div>
+                        <!-- v11.7.3: ориентация и прозрачность мини-виджета
+                             «Карманный Город». Значение пишет UI.openSettings()
+                             (Settings.pocketCityWidgetOrientation/Opacity),
+                             применяет PocketCity.setWidgetOrientation/Opacity
+                             сразу к живому виджету — без перезагрузки. -->
+                        <div class="lg-setting-card">
+                            <div class="lg-setting-row">
+                                <span>🏰 Ориентация мини-виджета «Карманный Город»</span>
+                                <select id="modal-sel-pc-widget-orient" class="lg-select">
+                                    <option value="vertical">Вертикально (2×4)</option>
+                                    <option value="horizontal">Горизонтально (4×2)</option>
+                                </select>
+                            </div>
+                            <div class="lg-setting-row">
+                                <span>🌫 Прозрачность мини-виджета</span>
+                                <span id="modal-pc-widget-opacity-val" class="lg-setting-value">100%</span>
+                            </div>
+                            <input type="range" id="modal-range-pc-widget-opacity" class="lg-range" min="40" max="100" step="5" value="100" title="40% – 100%">
+                            <div class="lg-setting-desc">При наведении на виджет прозрачность плавно возвращается к 100%.</div>
+                        </div>
                     </div>
 
                     <!-- СЕКЦИЯ 2: бой и уведомления -->
@@ -195,22 +215,6 @@
                                 <input type="checkbox" class="lg-toggle" id="modal-chk-auto-skip-monsters">
                             </label>
                             <div class="lg-setting-desc">Автоматически нажимает «Пропустить» / «Пропустить всё» в окне боя с обычными и элитными монстрами.</div>
-                        </div>
-                        <!-- 11.7.0: уведомления о сборах гильдии на элитных монстров -->
-                        <div class="lg-setting-card">
-                            <label class="lg-setting-row" style="cursor:pointer;">
-                                <span>📯 Сборы гильдии на элитных монстров</span>
-                                <input type="checkbox" class="lg-toggle" id="modal-chk-citymon-gather">
-                            </label>
-                            <div class="lg-setting-desc">Плавающее уведомление о чужих сборах гильдии с кнопкой «Присоединиться».</div>
-                            <div class="lg-setting-row">
-                                <span style="color:#bbb; font-size:11px;">Размер плашки</span>
-                                <div class="lg-cm-size-picker" style="display:flex; gap:4px;">
-                                    <button type="button" class="lg-cm-size-btn" data-size="S" style="background:#2a2035; border:1px solid #4a3b55; color:#bbb; border-radius:4px; padding:3px 10px; font-size:11px; font-weight:bold; cursor:pointer;">S</button>
-                                    <button type="button" class="lg-cm-size-btn" data-size="M" style="background:#2a2035; border:1px solid #4a3b55; color:#bbb; border-radius:4px; padding:3px 10px; font-size:11px; font-weight:bold; cursor:pointer;">M</button>
-                                    <button type="button" class="lg-cm-size-btn" data-size="L" style="background:#2a2035; border:1px solid #4a3b55; color:#bbb; border-radius:4px; padding:3px 10px; font-size:11px; font-weight:bold; cursor:pointer;">L</button>
-                                </div>
-                            </div>
                         </div>
                     </div>
 
@@ -549,6 +553,7 @@
                 <div class="lg-pc-widget-head" id="lg-pc-widget-drag">
                     <span class="lg-pc-widget-title">🏰 Город</span>
                     <span class="lg-pc-widget-actions">
+                        <button type="button" class="lg-pc-widget-btn lg-pc-widget-orient" id="lg-pc-widget-orient" title="Сменить ориентацию (горизонтальная / вертикальная)" aria-label="Сменить ориентацию виджета">↔</button>
                         <button type="button" class="lg-pc-widget-btn" id="lg-pc-widget-expand" title="Развернуть в полное окно">⛶</button>
                         <button type="button" class="lg-pc-widget-btn lg-pc-widget-close" id="lg-pc-widget-close" title="Открепить и скрыть">✖</button>
                     </span>

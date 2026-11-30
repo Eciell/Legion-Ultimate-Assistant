@@ -1097,6 +1097,35 @@
             renderGuildWarn(box, names);
         };
 
+        // v11.7.3: подсветка согильдейцев в СВОЁМ отряде.
+        //
+        // Три разметки арены:
+        //   .av-mine .av-mh[data-mk]        — свой клин на главном экране;
+        //   .av-sqg .av-hero:not(.av-foe)   — модалка состава обороны;
+        //   .ar-sw .ar-sw-h[data-hero]      — legacy-клиент арены.
+        // Внутрь .av-nm не лезем (ни innerHTML, ни textContent, ни новых
+        // узлов): nm() в arena2.js сам подбирает размер шрифта, а игра —
+        // drag-зону. Ставим/снимаем только класс на контейнер.
+        const injectOwnSquadHighlights = () => {
+            for (const el of document.querySelectorAll('.av-mine .av-mh[data-mk]')) {
+                el.classList.toggle(ALLY_CLS, isGuildmateKey(el.dataset.mk || ''));
+            }
+
+            for (const el of document.querySelectorAll('.av-sqg .av-hero:not(.av-foe)')) {
+                const nameEl = el.querySelector('.av-nm span');
+                const ally = isGuildmateKey(el.dataset.k || '')
+                    || isGuildmateKey((nameEl && nameEl.getAttribute('title')) || '');
+                el.classList.toggle(ALLY_CLS, ally);
+            }
+
+            for (const el of document.querySelectorAll('.ar-sw .ar-sw-h[data-hero]')) {
+                const labelEl = el.querySelector('.ar-sw-n');
+                const ally = isGuildmateKey(el.dataset.hero || '')
+                    || isGuildmateKey((labelEl && labelEl.getAttribute('title')) || '');
+                el.classList.toggle(ALLY_CLS, ally);
+            }
+        };
+
         // ------------------------------------------------------------
         // v11.7: инспектор снаряжения на Арене (тултип)
         //
@@ -1657,6 +1686,7 @@
             try {
                 injectOfferCards();
                 injectFightWindow();
+                injectOwnSquadHighlights();
                 injectInviteTab();
             } finally {
                 injecting = false;
